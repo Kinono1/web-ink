@@ -1,6 +1,7 @@
 import { isWebPage, pageKey } from "../src/core/url";
 import { createPdfHandoffHandler } from "../src/background/pdf-handoff";
 import { installPdfSidebarBroker } from "../src/background/pdf-sidebar";
+import { installBackupTransfer } from "../src/background/backup-transfer";
 import { initializeRuntime, RUNTIME_REGISTRATION_KEY } from "../src/background/runtime";
 import { createContentPageResolver } from "../src/background/content-page";
 import { observeBackgroundTask } from "../src/background/request-result";
@@ -9,7 +10,7 @@ import { installBackgroundRpc, type PageState } from "../src/background/rpc";
 const ORIGINS = ["http://*/*", "https://*/*"];
 const CONTENT_ID = "web-ink-pages";
 export default defineBackground(() => {
-  installPdfSidebarBroker();
+  const { focusPdfAnnotation } = installPdfSidebarBroker();
   // Transient display state only. The durable annotation database is owned by data.ts.
   const pageStates = new Map<number, PageState>();
   const resolveContentPage = createContentPageResolver();
@@ -83,5 +84,6 @@ export default defineBackground(() => {
     }
   });
 
-  installBackgroundRpc({ runtimeHealth, register, broadcast, pageStates, resolveContentPage, handlePdfRequest });
+  installBackgroundRpc({ runtimeHealth, register, broadcast, pageStates, resolveContentPage, handlePdfRequest, focusPdfAnnotation });
+  installBackupTransfer(() => broadcast({ type: "annotations.changed" }));
 });

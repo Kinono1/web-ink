@@ -17,7 +17,7 @@ export function PageScreen({ visible, pdf }: { visible: boolean; pdf: PdfActions
   const { preferences, annotations, setError, setNotice } = useManagementContext();
   const { settings, language, t, setOriginPaused, selectionToolbarEnabled,
     selectionToolbarSaving, toggleSelectionToolbar } = preferences;
-  const { records, nextCursor, loading, loadRecords, selectionSaved } = annotations;
+  const { records, nextCursor, loading, loadRecords, selectionSaved, activeDraft } = annotations;
   const { tab, pdfContext, pageUrl, pageEnabled, states, selectionConnectionVersion,
     pageToggling, toggleCurrentPage, pageAction, refreshContext, activeDocument } = useTabContext();
   const { openingPdf, preparationStage, isIeeeSession, ieeeCandidates, publicCandidates,
@@ -88,7 +88,7 @@ export function PageScreen({ visible, pdf }: { visible: boolean; pdf: PdfActions
     </button>
   );
   const sourceChoices = (choices: { url: string; label: string; open: () => void }[]) => (
-    <div className="pdf-source-choices" aria-label={t.choosePdfSource}>
+    <div className="pdf-source-choices" role="group" aria-label={t.choosePdfSource}>
       {choices.map((choice) => (
         <button className="quiet pdf-source-choice" disabled={openingPdf} key={choice.url} onClick={choice.open}>
           {choice.label}
@@ -107,6 +107,14 @@ export function PageScreen({ visible, pdf }: { visible: boolean; pdf: PdfActions
         {pageUrl && !paused ? <WebSelection tabId={tab.id} pageUrl={pageUrl} language={language}
           defaultColor={settings.defaultColor} connectionKey={selectionConnectionVersion}
           onError={setError} onSaved={selectionSaved} /> : null}
+        {pageUrl && pdfContext?.kind === "embedded" && candidates.length > 0 && (
+          <details className="embedded-pdf">
+            <summary>{language === "zh-CN" ? "本页内嵌 PDF" : "Embedded PDFs"} ({candidates.length})</summary>
+            {sourceChoices(candidates.map((candidate) => ({
+              url: candidate.url, label: candidate.url, open: () => openCandidate(candidate.url),
+            })))}
+          </details>
+        )}
         {pdfContext?.currentReader ? <PdfSidebar tabId={tab.id} language={language} /> : !pageUrl && isPdfSurface(pdfContext) ? (
           <section className="pdf-handoff">
             <span className="pdf-handoff-icon" aria-hidden="true"><Icon name="pdf" /></span>
@@ -149,7 +157,7 @@ export function PageScreen({ visible, pdf }: { visible: boolean; pdf: PdfActions
             <button className="quiet" disabled={exporting} onClick={() => void exportPage()}>{t.exportPage}</button>
           </section>
         ) : null}
-        {pageUrl && !paused && records.length > 0 ? (
+        {pageUrl && !paused && (records.length > 0 || activeDraft) ? (
           <AnnotationBrowser compact annotations={annotations} states={states} language={language} t={t}
             onFocus={(record) => void pageAction("focus", record.id)}
             onRebind={(record) => void pageAction("rebind", record.id)}
@@ -158,7 +166,7 @@ export function PageScreen({ visible, pdf }: { visible: boolean; pdf: PdfActions
         {nextCursor && !loading && pageUrl && !paused ? (
           <button className="load-more" onClick={() => void loadRecords(true, nextCursor)}>{t.loadMore}</button>
         ) : null}
-        {pageUrl && !records.length && !loading && !paused
+        {pageUrl && !records.length && !activeDraft && !loading && !paused
           ? <Empty title={t.pageEmptyTitle} text={t.pageEmptyText} icon="draw" /> : null}
         {loading && pageUrl && !paused ? <p className="loading" role="status">{t.loading}</p> : null}
       </div>

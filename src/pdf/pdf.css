@@ -166,3 +166,30 @@
   .pdf-more-menu .pdf-more-page { display: flex; }
   .pdf-more-page:first-of-type .icon { transform: rotate(180deg); }
 }
+
+.pdf-outline {
+  border-inline-start: 0;
+  border-inline-end: 1px solid var(--ink-separator);
+  width: min(264px, 100%);
+}
+.pdf-outline p { padding: 0 12px; color: var(--ink-secondary); }
+.pdf-outline ul { list-style: none; padding-inline-start: 12px; margin: 4px 0; }
+.pdf-outline li { margin: 2px 8px 2px 0; min-width: 0; }
+.pdf-outline li > :is(button, span) {
+  display: block;
+  padding: 6px 8px;
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.pdf-toolbar .pdf-active-tool[aria-pressed="true"] {
+  background: var(--ink-accent-fill);
+  color: var(--ink-text);
+}
+@media (max-width: 899px) {
+  .pdf-outline { inset-inline-start: 0; inset-inline-end: auto; }
+}
+@media (max-width: 420px) {
+  .pdf-toolbar { flex-wrap: wrap; }
+}

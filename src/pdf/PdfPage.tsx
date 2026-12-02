@@ -1,6 +1,8 @@
 import { PdfMarks, PdfSearchMarks } from "./components/PdfMarks";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Language, PdfRect } from "../core/model";
+import { prefixContext, suffixContext } from "../core/text-context";
+import { MAX_PDF_RECTS, MAX_QUOTE_LENGTH } from "../core/validation";
 import type { PdfSearchMatch } from "./search";
 import { fromPdfRect, mergePdfTextRects, toPdfRect } from "./geometry";
 import { createNativeLayer, parseNativePdfAnnotations } from "./native-annotations";
@@ -169,7 +171,11 @@ export const PdfPage = memo(function PdfPage({
       return;
     }
     const exact = s.toString().trim();
-    if (!exact || exact.length > 20000) return;
+    if (!exact || exact.length > MAX_QUOTE_LENGTH) {
+      onSelection(undefined);
+      if (exact) onError(t("选区过长，最多可标注 20,000 个字符。", "Select up to 20,000 text characters."));
+      return;
+    }
     const box = root.current.getBoundingClientRect();
     const rects: PdfRect[] = [];
     const seen = new Set<string>();
@@ -192,22 +198,33 @@ export const PdfPage = memo(function PdfPage({
         if (!seen.has(key)) {
           seen.add(key);
           rects.push(normalized);
+          if (rects.length > MAX_PDF_RECTS) {
+            onSelection(undefined);
+            onError(t("选区过大，请分段标注。", "Select a smaller portion to annotate."));
+            return;
+          }
         }
       }
     }
-    if (!rects.length || rects.length > 1000) return;
+    if (!rects.length) {
+      onSelection(undefined);
+      return;
+    }
     const before = range.cloneRange();
     before.selectNodeContents(text.current);
     before.setEnd(range.startContainer, range.startOffset);
     const after = range.cloneRange();
     after.selectNodeContents(text.current);
     after.setStart(range.endContainer, range.endOffset);
-    onSelection({ target: {
+    onSelection({ range: {
+      startContainer: range.startContainer, startOffset: range.startOffset,
+      endContainer: range.endContainer, endOffset: range.endOffset,
+    }, target: {
       pageNumber: number,
       rects,
       exact,
-      prefix: before.toString().slice(-64),
-      suffix: after.toString().slice(0, 64),
+      prefix: prefixContext(before.toString()),
+      suffix: suffixContext(after.toString()),
     }, anchor: {
       left: Math.min(...clientRects.map((rect) => rect.left)),
       top: Math.min(...clientRects.map((rect) => rect.top)),

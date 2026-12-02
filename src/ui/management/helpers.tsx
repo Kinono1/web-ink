@@ -81,29 +81,42 @@ export function sourceName(record: Annotation): string {
     (isPdf(record) ? record.target.fileName : new URL(record.pageUrl).host)
   );
 }
+type DateFormat = "time" | "day" | "date" | "full";
+const dateFormats: Record<DateFormat, Intl.DateTimeFormatOptions> = {
+  time: { timeStyle: "short" },
+  day: { month: "short", day: "numeric" },
+  date: { dateStyle: "medium" },
+  full: { dateStyle: "medium", timeStyle: "short" },
+};
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatDate(date: Date, language: Language, format: DateFormat): string {
+  const key = `${language}/${format}`;
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(language, dateFormats[format]);
+    formatters.set(key, formatter);
+  }
+  return formatter.format(date);
+}
+
 /** Mail-style dates: time today, month and day this year, full date otherwise. */
 export function shortDate(value: string, language: Language, now = new Date()): string {
   const date = new Date(value);
   if (Number.isNaN(date.valueOf())) return value;
-  const options: Intl.DateTimeFormatOptions =
-    date.toDateString() === now.toDateString()
-      ? { timeStyle: "short" }
-      : date.getFullYear() === now.getFullYear()
-        ? { month: "short", day: "numeric" }
-        : { dateStyle: "medium" };
-  return new Intl.DateTimeFormat(language === "zh-CN" ? "zh-CN" : "en", options).format(date);
+  const format = date.toDateString() === now.toDateString() ? "time" : date.getFullYear() === now.getFullYear() ? "day" : "date";
+  return formatDate(date, language, format);
 }
+
 export function localDate(value: string, language: Language): string {
   const date = new Date(value);
-  return Number.isNaN(date.valueOf())
-    ? value
-    : new Intl.DateTimeFormat(language === "zh-CN" ? "zh-CN" : "en", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(date);
+  return Number.isNaN(date.valueOf()) ? value : formatDate(date, language, "full");
 }
 export function download(name: string, content: string, type: string): void {
-  const url = URL.createObjectURL(new Blob([content], { type }));
+  downloadBlob(name, new Blob([content], { type }));
+}
+export function downloadBlob(name: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = name;

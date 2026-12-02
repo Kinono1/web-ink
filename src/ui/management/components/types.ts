@@ -14,6 +14,8 @@ export type DetailProps = {
   draft?: Draft;
   editing: boolean;
   conflict: boolean;
+  saving?: boolean;
+  deleted?: boolean;
   onEdit: () => void;
   onDraft: (patch: Pick<Partial<Draft>, "note" | "tags" | "color">) => void;
   onSave: () => void;

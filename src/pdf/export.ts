@@ -100,8 +100,13 @@ export async function exportAnnotatedPdf(
       // within one saved highlight must not compound its transparency.
       operators.push(fill());
     } else {
-      const inset = Math.min(1, width / 2, height / 2);
-      operators.push(setStrokingRgbColor(...color), setLineWidth(2), rectangle(inset, inset, width - 2 * inset, height - 2 * inset), stroke());
+      operators.push(setStrokingRgbColor(...color), setLineWidth(2));
+      for (const [x0, y0, x1, y1] of rects) {
+        const rectWidth = x1 - x0, rectHeight = y1 - y0;
+        const inset = Math.min(1, rectWidth / 2, rectHeight / 2);
+        operators.push(rectangle(x0 - left + inset, y0 - bottom + inset, rectWidth - 2 * inset, rectHeight - 2 * inset));
+      }
+      operators.push(stroke());
     }
     operators.push(popGraphicsState());
     const appearance = context.register(context.formXObject(operators, {

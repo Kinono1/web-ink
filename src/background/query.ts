@@ -197,6 +197,22 @@ function needsResidualFiltering(query: AnnotationQuery): boolean {
   );
 }
 
+/** Read filter options across the current document and search, independent of pagination. */
+export async function readLibraryFacets(query: AnnotationQuery, tagPrefix: string) {
+  const colors = new Set<string>(), tags = new Set<string>();
+  const prefix = tagPrefix.toLocaleLowerCase();
+  const scope = { pageUrl: query.pageUrl, kind: query.kind, text: query.text };
+  await querySource(scope).each((item) => {
+    if (!matchesAnnotation(item, scope)) return;
+    if (!query.tag || item.tags.includes(query.tag)) colors.add(item.color);
+    if (!query.color || item.color === query.color) {
+      for (const tag of item.tags)
+        if (tags.size < 50 && tag.toLocaleLowerCase().startsWith(prefix)) tags.add(tag);
+    }
+  });
+  return { colors: [...colors].sort(), tags: [...tags].sort() };
+}
+
 async function readSmallTag(tag: string, task: QueryTask | undefined) {
   const db = getDatabase();
   return db.transaction("r", db.annotations, async () => {
@@ -246,7 +262,7 @@ export async function executeAnnotationQuery(
       if (task?.cancelled) return { items: [], cancelled: true };
       return queryPage(rows, limit);
     }
-    if (query.tag && !query.pageUrl && !query.kind && !query.color) {
+    if (query.tag) {
       const candidates = await readSmallTag(query.tag, task);
       if (task?.cancelled) return { items: [], cancelled: true };
       if (candidates) {

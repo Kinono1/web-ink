@@ -92,7 +92,7 @@ export function DetailActions({ record, state, t, compact, onEdit, onDelete, onF
     </div>
   );
 }
-export function Editor({ draft, t, conflict, onDraft, onSave, onLoadLatest, onCancel, tagSuggestions }: DetailProps & {
+export function Editor({ draft, t, language, conflict, saving, deleted, onDraft, onSave, onLoadLatest, onCancel, tagSuggestions }: DetailProps & {
   draft: Draft;
 }) {
   const partialTag = draft.tags.split(",").at(-1)?.trim().toLocaleLowerCase() ?? "";
@@ -107,6 +107,9 @@ export function Editor({ draft, t, conflict, onDraft, onSave, onLoadLatest, onCa
   };
   return (
     <div className="editor">
+      {deleted && <p role="status">{language === "zh-CN"
+        ? "原标注已删除。请复制草稿内容，或放弃草稿。"
+        : "The annotation was deleted. Copy the draft or discard it."}</p>}
       <label>{t.note}
         <textarea autoFocus value={draft.note} maxLength={10_000}
           onChange={(event) => onDraft({ note: event.target.value })} />
@@ -123,14 +126,18 @@ export function Editor({ draft, t, conflict, onDraft, onSave, onLoadLatest, onCa
         ) : null}
       </label>
       <ColorPicker value={draft.color} onChange={(color) => onDraft({ color })} label={t.color} />
-      {conflict ? (
+      {conflict && !deleted ? (
         <p className="draft-conflict">{t.conflict}{" "}
-          <button className="quiet" onClick={onLoadLatest}>{t.loadLatest}</button>
+          <button className="quiet" disabled={saving} onClick={onLoadLatest}>{t.loadLatest}</button>
         </p>
       ) : null}
       <div className="detail-actions">
-        <button className="primary" onClick={onSave}>{t.save}</button>
-        <button className="quiet" onClick={onCancel}>{t.cancel}</button>
+        {!deleted && <button className="primary" disabled={saving || conflict} onClick={onSave}>
+          {saving ? (language === "zh-CN" ? "正在保存…" : "Saving…") : t.save}
+        </button>}
+        <button className="quiet" disabled={saving} onClick={onCancel}>
+          {deleted ? (language === "zh-CN" ? "放弃草稿" : "Discard draft") : t.cancel}
+        </button>
       </div>
     </div>
   );
@@ -141,7 +148,7 @@ export function ColorPicker({ value, onChange, label = "Custom color" }: {
   return (
     <span className="colors">
       {COLORS.map((color) => (
-        <button key={color} type="button" className={value === color ? "active" : ""}
+        <button key={color} type="button" className={value === color ? "active" : ""} aria-pressed={value === color}
           onClick={() => onChange(color)} style={{ backgroundColor: color }} aria-label={color} title={color} />
       ))}
       <label className="custom-color">

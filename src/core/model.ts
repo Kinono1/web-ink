@@ -187,10 +187,15 @@ export interface AnchorState {
   status: AnchorStatus;
   reason?: string;
 }
+export type LibraryDocument = { url: string; title: string; updatedAt: string; count?: number };
+export type LibraryDocumentPage = { items: LibraryDocument[]; nextOffset?: number };
+export type LibraryClearResult = { annotations: number; pages: number; readingHistoryPending?: true };
+
 export interface ImportPreview {
   added: number;
   identical: number;
   conflicts: number;
+  previewToken?: string;
   total: number;
 }
 export interface AnnotationCursor {
@@ -239,6 +244,7 @@ export type Request = | { type: "runtime.health" }
   | { type: "pdf.handoff.get"; token: string }
   | { type: "pdf.handoff.revoke"; token: string }
   | { type: "pdf.returnOriginal"; token: string }
+  | { type: "pdf.annotation.focus"; id: string; hash: string; resume?: boolean }
   | { type: "pdf.cancelCurrent"; tabId?: number; windowId?: number; expectedUrl?: string }
   | { type: "pdf.prepared.claim"; token: string }
   | { type: "pdf.prepared.chunk"; token: string; index: number }
@@ -258,14 +264,17 @@ export type Request = | { type: "runtime.health" }
   | { type: "annotations.query.cancel"; requestId: string }
   | { type: "engine.ensure"; pageUrl: string }
   | { type: "settings.get" }
-  | { type: "settings.put"; settings: Settings }
+  | { type: "settings.put"; settings: Settings; fields?: (keyof Settings)[]; sitePause?: { origin: string; paused: boolean } }
   | { type: "page.mode.get"; pageUrl: string }
   | { type: "page.mode.put"; pageUrl: string; enabled: boolean; selectionTools?: boolean }
   | { type: "storage.stats"; recalculate?: boolean }
   | { type: "backup.export" }
-  | { type: "backup.preview"; backup: unknown }
-  | { type: "backup.import"; backup: unknown; overwrite: boolean }
+  | { type: "backup.preview"; backup: unknown; verifyCommit?: boolean }
+  | { type: "backup.import"; backup: unknown; overwrite: boolean; previewToken?: string }
   | { type: "library.clear" }
+  | { type: "library.clearReadingHistory" }
+  | { type: "library.documents"; offset?: number }
+  | { type: "library.facets"; query: AnnotationQuery; tagPrefix: string }
   | { type: "page.states"; states: AnchorState[]; pageUrl: string }
   | { type: "page.state.get"; tabId: number }
   | {

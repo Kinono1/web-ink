@@ -22,14 +22,17 @@ export type KnownMessage =
   | { type: "annotations.query"; query: unknown }
   | { type: "annotations.query.cancel"; requestId: unknown }
   | { type: "settings.get" }
-  | { type: "settings.put"; settings: unknown }
+  | { type: "settings.put"; settings: unknown; fields?: unknown; sitePause?: unknown }
   | { type: "page.mode.get"; pageUrl: unknown }
   | { type: "page.mode.put"; pageUrl: unknown; enabled: unknown; selectionTools?: unknown }
   | { type: "storage.stats"; recalculate?: unknown }
   | { type: "backup.export" }
-  | { type: "backup.preview"; backup: unknown }
-  | { type: "backup.import"; backup: unknown; overwrite: unknown }
-  | { type: "library.clear" };
+  | { type: "backup.preview"; backup: unknown; verifyCommit?: unknown }
+  | { type: "backup.import"; backup: unknown; overwrite: unknown; previewToken?: unknown }
+  | { type: "library.clear" }
+  | { type: "library.clearReadingHistory" }
+  | { type: "library.documents"; offset?: unknown }
+  | { type: "library.facets"; query: unknown; tagPrefix: unknown };
 
 export function record(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null && !Array.isArray(value) &&
@@ -51,14 +54,17 @@ const MESSAGE_SHAPES: Record<string, { required: string[]; optional?: string[] }
   "annotations.query": { required: ["type", "query"] },
   "annotations.query.cancel": { required: ["type", "requestId"] },
   "settings.get": { required: ["type"] },
-  "settings.put": { required: ["type", "settings"] },
+  "settings.put": { required: ["type", "settings"], optional: ["fields", "sitePause"] },
   "page.mode.get": { required: ["type", "pageUrl"] },
   "page.mode.put": { required: ["type", "pageUrl", "enabled"], optional: ["selectionTools"] },
   "storage.stats": { required: ["type"], optional: ["recalculate"] },
   "backup.export": { required: ["type"] },
-  "backup.preview": { required: ["type", "backup"] },
-  "backup.import": { required: ["type", "backup", "overwrite"] },
+  "backup.preview": { required: ["type", "backup"], optional: ["verifyCommit"] },
+  "backup.import": { required: ["type", "backup", "overwrite"], optional: ["previewToken"] },
+  "library.documents": { required: ["type"], optional: ["offset"] },
+  "library.facets": { required: ["type", "query", "tagPrefix"] },
   "library.clear": { required: ["type"] },
+  "library.clearReadingHistory": { required: ["type"] },
 };
 
 export function parseMessage(value: unknown): KnownMessage | undefined {

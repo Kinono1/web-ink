@@ -224,6 +224,8 @@ export function useDocumentSession(
     const tabId = await chrome.tabs.getCurrent().then(tab => tab?.id).catch(() => undefined);
     const reopen = await readPdfPaperReopen(remote, doi, tabId);
     if (!session.current.isCurrent(token)) return;
+    resetDocumentState();
+    session.current.publish(token);
     setPaperDoi(doi);
     void learnPdfPaperIdentity(hash, metadata, remote);
     // Keep the reader URL aligned with the successfully loaded document so
@@ -276,6 +278,14 @@ export function useDocumentSession(
       }
       setPositionEpoch((epoch) => epoch + 1);
     });
+    setBusy(false);
+    void checkPreviousVersion(remote, hash, expected, doi, previousMarkedHash, token, signal);
+  }
+
+  async function checkPreviousVersion(
+    remote: string | undefined, hash: string, expected: string | undefined, doi: string | undefined,
+    previousMarkedHash: string | undefined, token: number, signal: AbortSignal,
+  ) {
     let changed = !!expected && expected !== hash;
     let earlierHash: string | undefined;
     let versionCheckIncomplete = false;
@@ -338,7 +348,9 @@ export function useDocumentSession(
     }
     let token = 0,
       signal: AbortSignal | undefined;
-    resetDocumentState();
+    setBusy(true);
+    setError("");
+    setIeeeRecovery(undefined);
     try {
       const active = await session.current.begin();
       token = active.token;
@@ -359,7 +371,10 @@ export function useDocumentSession(
           if (cause instanceof IeeePdfError && cause.reason === "site-permission") recovery = "permission";
           setIeeeRecovery(recovery);
         }
-        setError(errorText(cause));
+        const message = errorText(cause);
+        setError(previousHash && !safeSource(new URLSearchParams(location.search).get("source") ?? undefined)
+          ? `${message} ${t("当前 PDF 仍可阅读。若刷新页面，请重新选择原来的 PDF。", "The current PDF remains open. If you reload, choose the original PDF again.")}`
+          : message);
         await session.current.disposeCurrent();
       }
     } finally {

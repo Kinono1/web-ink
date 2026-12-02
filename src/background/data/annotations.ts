@@ -1,4 +1,4 @@
-import type { Annotation, Result } from "../../core/model";
+import type { Annotation, LibraryDocumentPage, Result } from "../../core/model";
 import { MAX_REVISION, ValidationError } from "../../core/validation";
 import { getDatabase } from "../database";
 import { applyIncrementalStats, type StatsChange } from "../storage-stats";
@@ -11,6 +11,23 @@ export async function listAnnotations(pageUrl?: string): Promise<Annotation[]> {
     ? await db.annotations.toArray()
     : await db.annotations.where("pageUrl").equals(pageUrl).toArray();
   return rows.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+}
+
+export async function listDocuments(offset: number): Promise<LibraryDocumentPage> {
+  const db = getDatabase();
+  return db.transaction("r", db.annotations, db.pages, async () => {
+    // The index omits mode-only pages and can skip duplicate document keys without reading note bodies.
+    const urls = await db.annotations.orderBy("pageUrl").uniqueKeys() as string[];
+    const pageRows = await db.pages.bulkGet(urls);
+    const ordered = urls.map((url, index) => ({
+      url, title: pageRows[index]?.title ?? "", updatedAt: pageRows[index]?.updatedAt ?? "",
+    })).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.url.localeCompare(b.url));
+    const end = offset + 50;
+    const items = await Promise.all(ordered.slice(offset, end).map(async (item) => ({
+      ...item, count: await db.annotations.where("pageUrl").equals(item.url).count(),
+    })));
+    return { items, ...(end < ordered.length ? { nextOffset: end } : {}) };
+  });
 }
 
 export async function getAnnotation(id: string): Promise<Annotation | null> {

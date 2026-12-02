@@ -221,19 +221,22 @@ export function startBootstrap(health: RuntimeHealth): () => void {
   const dispatch = async (
     action: "focus" | "rebind" | "draw" | "refresh",
     id?: string,
+    expectedPage?: string,
   ) => {
+    const isCurrent = () => !expectedPage || pageKey(location.href) === expectedPage;
     // Ignore stale drawing messages before they can enable a page or load an engine.
-    if (disposed || closing || action === "draw") return;
+    if (disposed || closing || action === "draw" || !isCurrent()) return false;
     if (pageKey(location.href) !== currentUrl) {
       stopEngine();
       await refreshMode();
     }
     // Direct user operations may deliberately turn the page on. Rebind only acts
     // on an already-restored record and therefore does not silently enable a page.
-    if (action === "focus" && !enabled && !blocked)
+    if (isCurrent() && action === "focus" && !enabled && !blocked)
       await setEnabled(true, false);
-    if (!enabled || blocked || !(await ensureEngine())) return;
+    if (!isCurrent() || !enabled || blocked || !(await ensureEngine()) || !isCurrent()) return false;
     window.__webInkEngine?.dispatch(action, id, health.generation);
+    return true;
   };
   const selectionSession = createWebSelection({
     host: view.host,
@@ -427,8 +430,8 @@ export function startBootstrap(health: RuntimeHealth): () => void {
         message.action === "draw" ||
         message.action === "refresh")
     ) {
-      void dispatch(message.action, message.id)
-        .then(() => respond(true))
+      void dispatch(message.action, message.id, message.pageUrl)
+        .then((delivered) => respond(message.pageUrl ? delivered : true))
         .catch(() => respond(false));
       return true;
     }

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FocusControls } from "./FocusControls";
 import { AnnotationPresetEditor } from "../ui/AnnotationPresets";
 import { saveAnnotationPresets, presetIndexFromKey } from "../core/annotation-presets";
@@ -10,6 +10,7 @@ import { PdfReaderMessages, LeaveConfirmDialog } from "./components/PdfOverlays"
 import { PdfSelectionBar } from "./components/PdfSelectionBar";
 import { PdfVersionRecovery } from "./components/PdfVersionRecovery";
 import { PdfInlineNotesPanel } from "./components/PdfInlineNotesPanel";
+import { PdfOutline } from "./components/PdfOutline";
 import { PdfCanvas } from "./components/PdfCanvas";
 import { PdfDocumentContext } from "./contexts/PdfDocumentContext";
 import { PdfUIProvider } from "./contexts/PdfUIContext";
@@ -42,6 +43,7 @@ export function PdfReader() {
   // Allocate domain state before connecting transactions that reset several
   // domains together. Effects and commands remain with their owning hook.
   const document = useDocumentSessionState();
+  const [outlineOpen, setOutlineOpen] = useState(false);
   const viewport = useViewportState();
   const annotations = useAnnotationsState();
   const native = useNativeAnnotationsState();
@@ -66,6 +68,19 @@ export function PdfReader() {
   // Bind commands after every domain renders. Async work still captures its
   // own session/intent; the ref only resolves commands across domain cycles.
   const actions = useRef<ReaderActions>(undefined!);
+  const openingLocation = useRef(new URLSearchParams(location.search));
+  useEffect(() => {
+    const initial = openingLocation.current;
+    const id = initial.get("annotation");
+    if (document.busy || !document.opened || !id) return;
+    initial.delete("annotation");
+    const current = new URL(location.href);
+    current.searchParams.delete("annotation");
+    history.replaceState(null, "", current.href);
+    if (initial.get("document") !== document.opened.hash) return;
+    const record = annotations.recordsRef.current.find(item => item.id === id);
+    if (record) void actions.current.focusAnnotation(record).catch(() => undefined);
+  }, [document.opened, document.busy, annotations.recordsRef]);
 
   // The session invalidates the old document before this cross-domain reset.
   function resetWorkspace() {
@@ -98,6 +113,7 @@ export function PdfReader() {
     annotations.setNoteConflicts({});
     ui.setShowMarks(true);
     ui.setNotesOpen(false);
+    setOutlineOpen(false);
     ui.focusAttempt.current++;
     ui.setFocusMode(false);
     ui.setFocusBusy(false);
@@ -132,6 +148,7 @@ export function PdfReader() {
     ...uiActions,
     ...leaveActions,
     ...notificationActions,
+    openNotes() { setOutlineOpen(false); uiActions.openNotes(); },
   };
   const {
     focusBusy, focusHint, focusMode, guardSaving, inlineNotes, leaving, locked,
@@ -150,7 +167,7 @@ export function PdfReader() {
     );
     const presetIndex = presetIndexFromKey(event.nativeEvent);
     if (!event.defaultPrevented && !editable && !pendingLeave && !sourceOpen &&
-      !presetsOpen && presetIndex !== undefined) {
+      !presetsOpen && !recovery.active && !recovery.open && presetIndex !== undefined) {
       const preset = presets[presetIndex];
       if (preset && choosePreset(preset)) event.preventDefault();
       return;
@@ -160,6 +177,7 @@ export function PdfReader() {
     else if (recovery.active && !recovery.busy) recovery.cancel();
     else if (pendingLeave) keepEditing();
     else if (sourceOpen) setSourceOpen(false);
+    else if (outlineOpen && !focusMode) setOutlineOpen(false);
     else if (focusBusy) {
       event.preventDefault();
       exitFocus();
@@ -183,7 +201,9 @@ export function PdfReader() {
       <PdfUIProvider language={settings.language}>
         <main className="pdf-app" data-focus={focusMode} onKeyDown={readerKeys}>
           {opened
-            ? <PdfToolbar state={snapshot} actions={actions.current} requestedSearch={recovery.requestedSearch} recoveryOpen={recovery.open} />
+            ? <PdfToolbar state={snapshot} actions={actions.current} requestedSearch={recovery.requestedSearch} recoveryOpen={recovery.open}
+              canReturn={viewportActions.canReturnToPosition} outlineOpen={outlineOpen}
+              toggleOutline={() => { if (!outlineOpen) ui.setNotesOpen(false); setOutlineOpen(!outlineOpen); }} />
             : <PdfWelcomeHeader state={snapshot} actions={actions.current} />}
           <PdfReaderMessages state={snapshot} actions={actions.current} onReviewPrevious={recovery.review}
             onRetrySaved={() => { if (recovery.active) recovery.cancel(); }} recovering={!!recovery.active} />
@@ -229,6 +249,9 @@ export function PdfReader() {
               </button>
             </div>}
             <div className={`pdf-workspace${inlineNotes ? " notes-open" : ""}`}>
+              {outlineOpen && !focusMode && <PdfOutline key={opened.hash} document={opened.document}
+                onClose={() => setOutlineOpen(false)}
+                onJump={(page) => { if (!locked) { actions.current.rememberPosition(); jump(page); } }} />}
               <PdfCanvas state={snapshot} actions={actions.current}
                 recoveryArea={recovery.active?.kind === "pdf-area" && recovery.area
                   ? { target: recovery.area, color: recovery.active.color } : undefined}

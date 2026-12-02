@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
 import { request } from "../../core/client";
 import type {
   Annotation,
@@ -9,19 +9,27 @@ import type {
 type QueryOptions = {
   mode: "library" | "sidepanel";
   pageUrl?: string;
+  documentVersion?: number;
   kind: Annotation["kind"] | "all";
   color: string;
   tag: string;
   query: string;
 };
+type QueryPage = {
+  key: string;
+  records: Annotation[];
+  nextCursor?: AnnotationPage["nextCursor"];
+};
+
+const noRecords: Annotation[] = [];
+
 /** One owner for query lifetime. Debouncing delays the next read, never cancellation. */
 export function useAnnotationQuery(
   options: QueryOptions,
   onError: (message: string) => void,
   onFirstPage: (items: Annotation[]) => void,
 ) {
-  const [records, setRecords] = useState<Annotation[]>([]);
-  const [nextCursor, setNextCursor] = useState<AnnotationPage["nextCursor"]>();
+  const [page, setPage] = useState<QueryPage>();
   const [loading, setLoading] = useState(false);
   const active = useRef<string | undefined>(undefined);
   const latest = useRef(options);
@@ -31,6 +39,18 @@ export function useAnnotationQuery(
   const key = JSON.stringify(options);
   const currentKey = useRef(key);
   currentKey.current = key;
+  const currentPage = page?.key === key ? page : undefined;
+  const pageRef = useRef(currentPage);
+  pageRef.current = currentPage;
+  const setRecords = useCallback((update: SetStateAction<Annotation[]>, scope = currentKey.current) => {
+    if (currentKey.current !== scope) return;
+    setPage((previous) => {
+      if (currentKey.current !== scope) return previous;
+      const current = previous?.key === scope ? previous : undefined;
+      const records = typeof update === "function" ? update(current?.records ?? noRecords) : update;
+      return records === current?.records ? previous : { key: scope, records, nextCursor: current?.nextCursor };
+    });
+  }, []);
   const cancel = useCallback(() => {
     const id = active.current;
     active.current = undefined;
@@ -41,12 +61,11 @@ export function useAnnotationQuery(
   }, []);
   const loadRecords = useCallback(
     async (append = false, cursor?: AnnotationPage["nextCursor"]) => {
+      if (append && (!cursor || cursor !== pageRef.current?.nextCursor)) return;
       cancel();
       const value = latest.current,
         requestKey = currentKey.current;
       if (value.mode === "sidepanel" && !value.pageUrl) {
-        setRecords([]);
-        setNextCursor(undefined);
         setLoading(false);
         return;
       }
@@ -74,12 +93,17 @@ export function useAnnotationQuery(
           page.cancelled
         )
           return;
-        setRecords((old) => {
-          if (!append) return page.items;
-          const loadedIds = new Set(old.map(record => record.id));
-          return [...old, ...page.items.filter(item => !loadedIds.has(item.id))];
+        setPage((previous) => {
+          if (!append || previous?.key !== requestKey) {
+            return { key: requestKey, records: page.items, nextCursor: page.nextCursor };
+          }
+          const loadedIds = new Set(previous.records.map(record => record.id));
+          return {
+            key: requestKey,
+            records: [...previous.records, ...page.items.filter(item => !loadedIds.has(item.id))],
+            nextCursor: page.nextCursor,
+          };
         });
-        setNextCursor(page.nextCursor);
         if (!append) callbacks.current.onFirstPage(page.items);
       } catch (cause) {
         if (active.current === requestId && currentKey.current === requestKey)
@@ -98,16 +122,14 @@ export function useAnnotationQuery(
   useLayoutEffect(() => {
     cancel();
     setLoading(true);
-    const timer = setTimeout(
-      () => {
-        void loadRecords();
-      },
-      options.query.trim() ? 180 : 0,
-    );
+    const timer = options.query.trim()
+      ? setTimeout(() => { void loadRecords(); }, 180)
+      : undefined;
+    if (timer === undefined) void loadRecords();
     return () => {
       clearTimeout(timer);
       cancel();
     };
   }, [key, cancel, loadRecords]);
-  return { records, setRecords, nextCursor, loading, loadRecords, cancel };
+  return { records: currentPage?.records ?? noRecords, setRecords, nextCursor: currentPage?.nextCursor, loading, loadRecords, cancel, key };
 }

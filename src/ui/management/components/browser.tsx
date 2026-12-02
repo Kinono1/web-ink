@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { memo, useEffect, useMemo } from "react";
 import type { Annotation, AnchorState, Language } from "../../../core/model";
 import { excerptText, sourceName } from "../helpers";
 import { Icon } from "../../shared/Icon";
@@ -18,17 +18,20 @@ type BrowserProps = {
 
 export function AnnotationBrowser({ compact = false, detailOpen = false, onBack, annotations,
   setSelectedId: selectId, states, language, t, onFocus, onRebind, onOpenPdf }: BrowserProps) {
-  const { records, selectedId, setSelectedId, editing, drafts, conflicts, setEditing,
+  const { records, selectedId, setSelectedId, editing, drafts, conflicts, deleted, saving, activeDraft, setEditing,
     startEdit, updateDraft, saveRecord, loadLatest, removeRecord } = annotations;
   const select = selectId ?? setSelectedId;
-  const selected = records.find((record) => record.id === selectedId);
+  const activeRecord = activeDraft?.base;
+  const selected = records.find((record) => record.id === selectedId) ??
+    (activeRecord?.id === selectedId ? activeRecord : undefined);
   useEffect(() => {
     if (!compact && detailOpen && !selected) onBack?.();
   }, [compact, detailOpen, onBack, selected]);
-  const tagSuggestions = [...new Set(records.flatMap((item) => item.tags))].sort();
+  const tagSuggestions = useMemo(() => [...new Set(records.flatMap((item) => item.tags))].sort(), [records]);
   const detailProps = (record: Annotation): DetailProps => ({
     record, state: states[record.id], language, t, compact,
     draft: drafts[record.id], editing: editing === record.id, conflict: Boolean(conflicts[record.id]),
+    saving: saving.has(record.id), deleted: Boolean(deleted[record.id]),
     onEdit: () => startEdit(record), onDraft: (patch) => updateDraft(record.id, patch),
     onSave: () => saveRecord(record.id), onLoadLatest: () => loadLatest(record.id),
     onCancel: () => setEditing(undefined), onDelete: () => removeRecord(record),
@@ -45,6 +48,9 @@ export function AnnotationBrowser({ compact = false, detailOpen = false, onBack,
             <AnnotationItem key={record.id} {...detailProps(record)}
               open={record.id === selected?.id} onSelect={() => select(record.id)} />
           ))}
+          {activeRecord && selected?.id === activeRecord.id && !records.some(record => record.id === activeRecord.id) && (
+            <AnnotationItem {...detailProps(activeRecord)} open onSelect={() => select(activeRecord.id)} />
+          )}
         </div>
       </section>
     );
@@ -53,7 +59,7 @@ export function AnnotationBrowser({ compact = false, detailOpen = false, onBack,
       <div className="annotation-list" aria-label={t.library}>
         {records.map((record) => (
           <AnnotationRow key={record.id} record={record} selected={selected?.id === record.id}
-            state={states[record.id]} language={language} t={t} onSelect={() => select(record.id)} />
+            state={states[record.id]} language={language} t={t} onSelect={select} />
         ))}
       </div>
       {selected ? (
@@ -69,13 +75,13 @@ export function AnnotationBrowser({ compact = false, detailOpen = false, onBack,
   );
 }
 /** A library row: the quote first, then the note and one quiet line of facts. */
-export function AnnotationRow({ record, selected, state, language, t, onSelect }: {
+export const AnnotationRow = memo(function AnnotationRow({ record, selected, state, language, t, onSelect }: {
   record: Annotation; selected: boolean; state?: AnchorState;
-  language: Language; t: Copy; onSelect: () => void;
+  language: Language; t: Copy; onSelect: (id: string) => void;
 }) {
   return (
     <button className={selected ? "annotation-row selected" : "annotation-row"}
-      aria-current={selected || undefined} onClick={onSelect}
+      aria-current={selected || undefined} data-annotation-id={record.id} onClick={() => onSelect(record.id)}
       style={{ "--record-color": record.color } as React.CSSProperties}>
       <span className="annotation-row-content">
         <span className="row-quote">{excerptText(record)}</span>
@@ -87,7 +93,7 @@ export function AnnotationRow({ record, selected, state, language, t, onSelect }
       </span>
     </button>
   );
-}
+});
 /**
  * One side-panel annotation. Closed it is a single row; open, the same row
  * grows into the detail card so focus and reading position stay put.

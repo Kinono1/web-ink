@@ -24,9 +24,10 @@ PDF 的会话、视口和草稿状态在 `reader-state.ts` 分别定义。行为
 | --- | --- |
 | `annotations.list`、`annotations.query` | 扩展页面可查询资料库。网页脚本限当前顶层文档的规范 URL。`query` 使用 `updatedAt` 与 `id` 游标，`requestId` 在发送文档内有效。没有页面、类型或颜色限制的标签查询可通过现有索引批量读取最多 128 条记录。更大的集合沿用按游标顺序扫描。 |
 | `annotations.put`、`annotations.delete`、`annotations.restore` | 新建使用 `expectedRevision: 0`。更新、删除和恢复对照事务中读取的版本或删除记录。冲突返回 `CONFLICT`。相同内容的 `annotations.put` 可安全重试。 |
-| `backup.preview`、`backup.import`、`backup.export`、`storage.stats` | 仅扩展页面可调用。导入先验证完整 JSON，再在单个事务中查找本地版本与墓碑、批量写入标注和页面、更新统计。每页按导入顺序采用最后一条写入记录的标题和时间。校验上限为 20 MiB 和 50,000 条标注。 |
+| `backup.preview`、`backup.import`、`backup.export`、`storage.stats` | 仅扩展页面可调用。标准 JSON 的校验上限为 20 MiB 和 50,000 条。导入在事务中核对预览涉及的记录与删除状态，批量写入标注和页面并更新统计。 |
+| `web-ink-backup-transfer` | 仅资料库页面可连接。后台按同一读取事务生成 JSONL 各卷或筛选后的 Markdown。恢复核对卷序、快照标识、清单计数及重复 ID，每卷按 JSON v2 校验，整批恢复使用一个写事务。 |
 | `pdf.openCurrent`、`pdf.handoff.*`、`pdf.prepared.*` | 后台核对入口、标签页、文档或会话。`pdf-handoff/tab-context.ts` 固定 Chrome 标签页、文档和代次。`pdf-handoff/session-store.ts` 验证用于返回原页面的临时记录。普通在线 PDF 使用显式站点授权和无凭据 HTTPS 请求。IEEE 会话流限定授权源，按期限回收临时数据。 |
-| `web-ink-pdf-reader`、`web-ink-pdf-sidebar` | 后台代理 Chrome Port。命令绑定当前标签页和阅读器会话。阅读器拥有草稿与持久化动作，侧栏消费快照并发出命令。 |
+| `web-ink-pdf-reader`、`web-ink-pdf-sidebar` | 后台代理 Chrome Port，命令绑定标签页和阅读器会话。阅读器拥有草稿和写入操作。连接时发送窗口快照，窗口内的草稿变化按标注 ID 更新。 |
 
 `request<T>()` 在后台返回 `{ ok: true, data }` 后解析，失败时抛出包含错误码的 `RequestError`。写入成功的响应表示事务已提交。后台把输入、权限、导航和冲突作为可处理结果返回。意外的存储和路由失败返回固定的 `INTERNAL` 消息，开发者控制台记录操作名和错误码。PDF 会话保留其诊断码。离线、切页、端口断开等预期状态由拥有该会话的模块处理。
 

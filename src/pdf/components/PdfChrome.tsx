@@ -82,14 +82,15 @@ function PdfMoreMenu({ state, actions }: { state: ReaderSnapshot; actions: Reade
   );
 }
 
-export function PdfToolbar({ state, actions, requestedSearch, recoveryOpen }: { state: ReaderSnapshot; actions: ReaderActions;
-  requestedSearch?: { id: number; text: string }; recoveryOpen?: boolean }) {
+export function PdfToolbar({ state, actions, requestedSearch, recoveryOpen, outlineOpen, toggleOutline, canReturn }: { state: ReaderSnapshot; actions: ReaderActions;
+  requestedSearch?: { id: number; text: string }; recoveryOpen?: boolean;
+  outlineOpen: boolean; toggleOutline: () => void; canReturn: boolean }) {
   const {
-    backAction, backLabel, exportStage, fitWidth, focusMode, guardSaving, handoffReady,
+    area, backAction, backLabel, exportStage, fitWidth, focusMode, guardSaving, handoffReady, inlineNotes,
     intentEpoch, leaving, locked, pageNumber, pendingLeave, pendingSearchPosition, presetsOpen,
-    setFitWidth, setSearchMatch, sourceOpen,
+    setArea, setFitWidth, setSearchMatch, setSelection, sidebarAttached, sourceOpen,
   } = state;
-  const { jump, requestLeave, userIntent } = actions;
+  const { jump, openNotes, rememberPosition, requestLeave, returnToPosition, userIntent } = actions;
   const opened = usePdfDocument();
   const { language, t } = usePdfUI();
   if (!opened) return null;
@@ -109,9 +110,19 @@ export function PdfToolbar({ state, actions, requestedSearch, recoveryOpen }: { 
       <div className="pdf-zoom-controls"><PdfZoomControls state={state} actions={actions} /></div>
       <button className="quiet icon-button pdf-view-action" aria-label={t("适合宽度", "Fit to width")} title={t("适合宽度", "Fit to width")} aria-pressed={fitWidth}
         disabled={locked} onClick={() => { userIntent(); setFitWidth(true); }}><Icon name="fitWidth" /></button>
-      <PdfFind opened={opened} language={language} requestedSearch={requestedSearch} blocked={focusMode || presetsOpen || leaving || guardSaving || !!pendingLeave || sourceOpen || !!exportStage || !!recoveryOpen}
+      <button className="quiet icon-button pdf-outline-toggle" aria-label={t("目录", "Outline")} title={t("目录", "Outline")}
+        aria-expanded={outlineOpen} aria-controls="pdf-outline" disabled={locked} onClick={toggleOutline}><Icon name="library" /></button>
+      <button className="quiet icon-button pdf-notes-toggle" aria-label={t("本篇标注", "Document annotations")}
+        title={t("本篇标注", "Document annotations")} aria-pressed={inlineNotes || sidebarAttached} disabled={locked}
+        onClick={openNotes}><Icon name="note" /></button>
+      {area && <button className="quiet icon-button pdf-active-tool" aria-label={t("退出区域标注", "Exit area mode")}
+        title={t("正在框选区域", "Area mode active")} aria-pressed disabled={locked}
+        onClick={() => { userIntent(); setArea(false); setSelection(undefined); }}><Icon name="highlight" /></button>}
+      {canReturn && <button className="quiet icon-button pdf-return-position" aria-label={t("回到跳转前", "Return to previous position")}
+        title={t("回到跳转前", "Return to previous position")} disabled={locked} onClick={returnToPosition}><Icon name="rotate" /></button>}
+      <PdfFind opened={opened} language={language} requestedSearch={requestedSearch} readIntent={() => intentEpoch.current} blocked={focusMode || presetsOpen || leaving || guardSaving || !!pendingLeave || sourceOpen || !!exportStage || !!recoveryOpen}
         onMatch={(match) => { pendingSearchPosition.current = undefined; setSearchMatch(match); }}
-        onNavigate={(page) => { jump(page); pendingSearchPosition.current = { pageNumber: page, intent: intentEpoch.current }; }} />
+        onNavigate={(page) => { if (page !== pageNumber) rememberPosition(); jump(page); pendingSearchPosition.current = { pageNumber: page, intent: intentEpoch.current }; }} />
       <PdfMoreMenu state={state} actions={actions} />
     </nav>
   );

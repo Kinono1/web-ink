@@ -50,6 +50,15 @@
   flex: 1;
   min-width: 0;
 }
+.embedded-pdf {
+  min-width: 0;
+  padding: 8px 0;
+  border-block-end: 1px solid var(--ink-separator);
+}
+.embedded-pdf summary {
+  padding: 5px 0;
+  cursor: pointer;
+}
 .search .icon {
   position: absolute;
   top: 8px;
@@ -75,7 +84,7 @@
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  color: #fff;
+  color: var(--ink-on-accent);
   background: var(--ink-accent);
   font-size: var(--ink-size-meta);
   line-height: 1;

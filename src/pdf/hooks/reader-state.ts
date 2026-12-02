@@ -12,11 +12,12 @@ import type { PdfSearchMatch } from "../search";
 import type { connectPdfSidebar } from "../sidebar-connection";
 import { dirtyDraft, safeSource, type LeaveAction, type PositionSession } from "./contracts";
 
-/** Owns the one live PDF.js loading task and its source-read AbortController. */
+/** Keep the visible document alive while a cancellable replacement is prepared. */
 export class PdfSession {
   #generation = 0;
   #abort?: AbortController;
   #task?: PDFDocumentLoadingTask;
+  #visible?: PDFDocumentLoadingTask;
   #disposing?: Promise<void>;
   get generation(): number {
     return this.#generation;
@@ -40,9 +41,18 @@ export class PdfSession {
     }
     this.#task = task;
   }
+  publish(token: number): void {
+    if (!this.isCurrent(token) || !this.#task) return;
+    const replaced = this.#visible;
+    this.#visible = this.#task;
+    this.#task = undefined;
+    void replaced?.destroy().catch(() => undefined);
+  }
   async dispose(): Promise<void> {
     ++this.#generation;
-    await this.disposeCurrent();
+    const visible = this.#visible;
+    this.#visible = undefined;
+    await Promise.all([this.disposeCurrent(), visible?.destroy().catch(() => undefined)]);
   }
   async disposeCurrent(): Promise<void> {
     this.#abort?.abort();
@@ -84,7 +94,7 @@ export function useDocumentSessionState() {
 }
 
 export function useViewportState() {
-  const nativeFocus = useRef<{ session: number; pageNumber: number; top: number; intent: number } | undefined>(undefined);
+  const nativeFocus = useRef<{ session: number; pageNumber: number; top: number; left?: number; intent: number } | undefined>(undefined);
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState<PdfRotation>(0);
   const [pageNumber, setPageNumber] = useState(1);

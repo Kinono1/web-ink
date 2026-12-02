@@ -67,6 +67,20 @@ def require_text(value: Any, name: str, maximum: int, *, allow_empty: bool = Tru
     return value
 
 
+def validate_anchor_context(target: dict[str, Any]) -> None:
+    """Recover the single cut surrogate produced by older 64-unit anchors."""
+    for field in ("prefix", "suffix"):
+        value = target[field]
+        if isinstance(value, str) and value:
+            edge = ord(value[0] if field == "prefix" else value[-1])
+            split = 0xDC00 <= edge <= 0xDFFF if field == "prefix" else 0xD800 <= edge <= 0xDBFF
+            if split:
+                rest = value[1:] if field == "prefix" else value[:-1]
+                if not has_lone_surrogate(rest) and utf16_length(rest) == 63:
+                    target[field] = rest
+        require_text(target[field], f"annotation.target.{field}", 10_000)
+
+
 def require_int(value: Any, name: str, minimum: int, maximum: int) -> int:
     if type(value) is not int or value < minimum or value > maximum or abs(value) > MAX_SAFE_INTEGER:
         raise QueryError(f"{name} is out of range")
@@ -184,8 +198,7 @@ def validate_text_target(value: Any) -> None:
     end = require_int(target["end"], "annotation.target.end", start, 10_000_000)
     if end - start != utf16_length(exact):
         raise QueryError("annotation.target exact text and offsets disagree")
-    require_text(target["prefix"], "annotation.target.prefix", 10_000)
-    require_text(target["suffix"], "annotation.target.suffix", 10_000)
+    validate_anchor_context(target)
     require_text(target["rootSelector"], "annotation.target.rootSelector", 2_048, allow_empty=False)
     if "containerId" in target:
         require_text(target["containerId"], "annotation.target.containerId", 512, allow_empty=False)
@@ -239,8 +252,7 @@ def validate_pdf_target(value: Any, annotation: dict[str, Any]) -> None:
     for index, rect in enumerate(rects):
         validate_rect(rect, index)
     require_text(target["exact"], "annotation.target.exact", 20_000, allow_empty=annotation["kind"] == "pdf-area")
-    require_text(target["prefix"], "annotation.target.prefix", 10_000)
-    require_text(target["suffix"], "annotation.target.suffix", 10_000)
+    validate_anchor_context(target)
 
 
 def validate_annotation(raw: Any, version: int) -> dict[str, Any]:

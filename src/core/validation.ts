@@ -7,6 +7,8 @@ import { pageKey } from "./url";
 
 export const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
 export const MAX_BACKUP_ANNOTATIONS = 50_000;
+export const MAX_QUOTE_LENGTH = 20_000;
+export const MAX_PDF_RECTS = 500;
 /** Revision zero is the unsaved client value; committed revisions start at one. */
 export const MAX_REVISION = 1_000_000_000;
 
@@ -141,7 +143,7 @@ function validateTextTarget(value: unknown): TextTarget {
   exactKeys(target, "annotation.target", ["exact", "prefix", "suffix", "start", "end", "rootSelector"],
     ["containerId"],
   );
-  const exact = text(target.exact, "annotation.target.exact", 20_000, false);
+  const exact = text(target.exact, "annotation.target.exact", MAX_QUOTE_LENGTH, false);
   const start = integer(target.start, "annotation.target.start", 0, 10_000_000);
   const end = integer(target.end, "annotation.target.end", start, 10_000_000);
   if (end - start !== exact.length)
@@ -233,8 +235,8 @@ function validatePdfTarget(value: unknown, kind: "pdf-text" | "pdf-area"): PdfTa
   ).toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(documentHash))
     invalid("annotation.target.documentHash must be a SHA-256 hex digest");
-  if ( !Array.isArray(target.rects) || target.rects.length < 1 || target.rects.length > 500 )
-    invalid("annotation.target.rects must contain 1 to 500 rectangles");
+  if (!Array.isArray(target.rects) || target.rects.length < 1 || target.rects.length > MAX_PDF_RECTS)
+    invalid(`annotation.target.rects must contain 1 to ${MAX_PDF_RECTS} rectangles`);
   const sourceUrl = target.sourceUrl === undefined
       ? undefined
       : httpSource(target.sourceUrl, "annotation.target.sourceUrl");
@@ -244,7 +246,7 @@ function validatePdfTarget(value: unknown, kind: "pdf-text" | "pdf-area"): PdfTa
     documentHash, fileName: text(target.fileName, "annotation.target.fileName", 512, false),
     ...(sourceUrl === undefined ? {} : { sourceUrl }), pageNumber: integer(target.pageNumber,
       "annotation.target.pageNumber", 1, 100_000,
-    ), rects: target.rects.map(validatePdfRect), exact: text(target.exact, "annotation.target.exact", 20_000,
+    ), rects: target.rects.map(validatePdfRect), exact: text(target.exact, "annotation.target.exact", MAX_QUOTE_LENGTH,
       kind === "pdf-area",
     ), prefix: text(target.prefix, "annotation.target.prefix", 10_000),
     suffix: text(target.suffix, "annotation.target.suffix", 10_000),

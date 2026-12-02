@@ -1,6 +1,8 @@
 import { validateAnnotation } from "../core/validation";
+import { applyPdfSidebarDrafts } from "../core/sidebar";
 import type {
-  PdfNoteDraft, PdfReaderRequest, PdfSidebarCommand, PdfSidebarCommandMessage, PdfSidebarState, PdfSidebarUpdate,
+  PdfFocusResult, PdfNoteDraft, PdfReaderRequest, PdfSidebarCommand, PdfSidebarCommandMessage,
+  PdfSidebarDraftChange, PdfSidebarDraftMessage, PdfSidebarState, PdfSidebarUpdate,
 } from "../core/sidebar";
 import type { NativePdfAnnotation, PdfAnnotation } from "../core/pdf-types";
 import { hasOnly } from "./data/validation";
@@ -39,6 +41,24 @@ function noteDraft(value: unknown, pageUrl: string, id: string): PdfNoteDraft | 
   const base = pdfRecord(value.base, pageUrl);
   if (!base || base.id !== id) return;
   return { note: value.note, tags: value.tags, color: value.color, base, editing: value.editing };
+}
+function readDraftChanges(message: Record<string, unknown>, state: PdfSidebarState): PdfSidebarDraftMessage | undefined {
+  if (!onlyKeys(message, ["type", "pageUrl", "sessionId", "changes", "ack"]) ||
+    message.pageUrl !== state.pageUrl || message.sessionId !== state.sessionId ||
+    (message.ack !== undefined && !text(message.ack, 128, false)) ||
+    !Array.isArray(message.changes) || message.changes.length > 50) return;
+  const changes: PdfSidebarDraftChange[] = [];
+  const ids = new Set<string>();
+  for (const patch of message.changes) {
+    if (!object(patch) || !onlyKeys(patch, ["id", "draft", "conflict"]) || !identifier(patch.id) ||
+      ids.has(patch.id) || (patch.conflict !== undefined && typeof patch.conflict !== "boolean")) return;
+    const draft = patch.draft === undefined ? undefined : noteDraft(patch.draft, state.pageUrl, patch.id);
+    if (patch.draft !== undefined && !draft) return;
+    ids.add(patch.id);
+    changes.push({ id: patch.id, draft, conflict: patch.conflict as boolean | undefined });
+  }
+  return { type: "drafts", pageUrl: state.pageUrl, sessionId: state.sessionId, changes,
+    ...(message.ack === undefined ? {} : { ack: message.ack }) };
 }
 function originalNote(value: unknown, reply = false): value is Record<string, unknown> {
   if (!object(value) || !text(value.id, 512, false) || !text(value.subtype, 128, false) || !text(value.contents, 1_000_000) ||
@@ -195,13 +215,36 @@ function closePort(port: chrome.runtime.Port): void {
 }
 
 /** Ports own all lifetime and document scope; no annotation state enters storage. */
-export function installPdfSidebarBroker(): void {
+export function installPdfSidebarBroker() {
   const readers = new Map<number, Reader>();
   const sidebars = new Set<Sidebar>();
+  const focusRequests = new Map<string, { reader: Reader; finish: (positioned: boolean) => void }>();
+  async function focusPdfAnnotation(id: string, hash: string, resume = false): Promise<PdfFocusResult | null> {
+    if (!identifier(id)) return null;
+    const pageUrl = `urn:web-ink:pdf:${hash}`;
+    const entry = [...readers].find(([, reader]) => reader.state?.pageUrl === pageUrl);
+    if (!entry) return null;
+    const [idOfTab, reader] = entry;
+    if (resume) return { tabId: idOfTab, positioned: true };
+    const current = reader.state;
+    if (!current || current.locked) return { tabId: idOfTab, positioned: false };
+    return new Promise(resolve => {
+      const token = crypto.randomUUID();
+      const finish = (positioned: boolean) => {
+        clearTimeout(timer);
+        focusRequests.delete(token);
+        resolve({ tabId: idOfTab, positioned });
+      };
+      const timer = setTimeout(() => finish(false), 1800);
+      focusRequests.set(token, { reader, finish });
+      sendReader(idOfTab, reader, { type: "focus-annotation", token, id, pageUrl, sessionId: current.sessionId });
+    });
+  }
   const watchers = (id: number) => [...sidebars].filter((sidebar) => sidebar.tabId === id);
   function forgetReader(id: number, reader: Reader): void {
     if (readers.get(id) !== reader) return;
     readers.delete(id);
+    for (const pending of focusRequests.values()) if (pending.reader === reader) pending.finish(false);
     for (const sidebar of watchers(id)) sendSidebar(sidebar, { type: "unavailable" });
   }
   function forgetSidebar(sidebar: Sidebar): void {
@@ -233,7 +276,21 @@ export function installPdfSidebarBroker(): void {
       // Replace before closing: a queued old disconnect cannot remove this reader.
       readers.set(id, reader);
       port.onMessage.addListener((message: unknown) => {
-        if (readers.get(id) !== reader || !object(message) || message.type !== "state" ||
+        if (readers.get(id) !== reader || !object(message)) return;
+        if (message.type === "focus-result" && typeof message.token === "string" &&
+          typeof message.positioned === "boolean" && onlyKeys(message, ["type", "token", "positioned"])) {
+          const pending = focusRequests.get(message.token);
+          if (pending?.reader === reader) pending.finish(message.positioned);
+          return;
+        }
+        if (message.type === "drafts" && reader.state) {
+          const update = readDraftChanges(message, reader.state);
+          if (!update) return;
+          reader.state = applyPdfSidebarDrafts(reader.state, update.changes);
+          for (const sidebar of watchers(id)) sendSidebar(sidebar, update);
+          return;
+        }
+        if (message.type !== "state" ||
           !onlyKeys(message, ["type", "state", "ack"]) || (message.ack !== undefined && !text(message.ack, 128, false))) return;
         const state = sidebarState(message.state);
         if (state === undefined) return;
@@ -289,4 +346,5 @@ export function installPdfSidebarBroker(): void {
       sendReader(sidebar.tabId!, reader, request);
     });
   });
+  return { focusPdfAnnotation };
 }

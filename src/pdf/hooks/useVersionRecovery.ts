@@ -9,10 +9,10 @@ import type {
 } from "./reader-state";
 
 export function useVersionRecovery(state: Pick<DocumentSessionState, "documentSession" | "documentSessionRef"> &
-  Pick<ViewportState, "setSelection"> &
+  Pick<ViewportState, "container" | "setSelection"> &
   Pick<ReaderUIState, "focusMode" | "setArea"> &
   Pick<NotificationState, "setError">, actions: ReaderActionsRef<"copyPrevious" | "exitFocus">) {
-  const { documentSession, documentSessionRef, focusMode, setArea, setError, setSelection } = state;
+  const { container, documentSession, documentSessionRef, focusMode, setArea, setError, setSelection } = state;
   const [open, setOpen] = useState(false);
   const [recovery, setRecovery] = useState<{ record: PdfAnnotation; session: number }>();
   const [area, setRecoveryArea] = useState<SelectionTarget>();
@@ -51,6 +51,7 @@ export function useVersionRecovery(state: Pick<DocumentSessionState, "documentSe
     setSelection(undefined);
     setArea(record.kind === "pdf-area");
     if (focusMode) actions.current.exitFocus();
+    container.current?.focus({ preventScroll: true });
     setRequestedSearch(record.kind === "pdf-text"
       ? { id: ++searchId.current, text: record.target.exact.slice(0, 200).replace(/[\uD800-\uDBFF]$/, "").trim() }
       : undefined);

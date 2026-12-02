@@ -1,7 +1,7 @@
 import { connectPdfSidebar } from "../sidebar-connection";
-import type { PdfSidebarState } from "../../core/sidebar";
+import type { PdfSidebarDraftMessage, PdfSidebarState } from "../../core/sidebar";
 import { errorText } from "../../core/pdf-types";
-import { useEffect } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { ReaderActionsRef } from "./contracts";
 import type {
   DocumentSessionState,
@@ -18,7 +18,7 @@ type Inputs =
   Pick<DocumentSessionState, "busy" | "opened"> &
   Pick<AnnotationState,
     "annotationWrites" | "draftsRef" | "noteConflicts" | "noteDrafts" | "noteSaving" | "notesLimit"
-    | "records" | "recordsRef" | "removing" | "setNoteConflicts" | "setNotesLimit" | "setPicked"
+    | "records" | "recordsRef" | "removing" | "setNoteConflicts" | "setNotesLimit"
     | "sortedNotes" | "undoRecord" | "unsavedRef"
   > &
   Pick<NativeNotesState,
@@ -34,14 +34,29 @@ type Inputs =
   Pick<NotificationState, "error" | "notice" | "setError"> &
   Pick<ReaderDerivedState, "key" | "locked" | "originalError" | "sidebarSession">;
 
+function draftDelta(previous: PdfSidebarState, next: PdfSidebarState): PdfSidebarDraftMessage | undefined {
+  if (previous.records.length !== next.records.length ||
+    previous.records.some((record, index) => next.records[index] !== record)) return;
+  for (const key of Object.keys(next) as (keyof PdfSidebarState)[]) {
+    if (key !== "records" && key !== "drafts" && key !== "conflicts" && previous[key] !== next[key]) return;
+  }
+  const ids = new Set([...Object.keys(previous.drafts), ...Object.keys(next.drafts),
+    ...Object.keys(previous.conflicts), ...Object.keys(next.conflicts)]);
+  const changes = [...ids].filter(id => previous.drafts[id] !== next.drafts[id] ||
+    previous.conflicts[id] !== next.conflicts[id])
+    .map(id => ({ id, draft: next.drafts[id], conflict: next.conflicts[id] }));
+  return changes.length <= 50 ? { type: "drafts", pageUrl: next.pageUrl, sessionId: next.sessionId, changes } : undefined;
+}
+
 export function useSidebarSync(state: Inputs, actions:
-  ReaderActionsRef< "cancelNativeScan" | "filterAnnotations" | "focusOriginalNote" | "jump" | "nextOriginalPage" | "previousOriginalPage" | "remove" | "restoreRemoved" | "saveNote" | "updateDraft" >,
+  ReaderActionsRef< "cancelNativeScan" | "filterAnnotations" | "focusAnnotation" | "focusOriginalNote" | "nextOriginalPage" | "previousOriginalPage" | "remove" | "restoreRemoved" | "saveNote" | "updateDraft" >,
   ) {
   const { annotationWrites, busy, draftsRef, error, key, locked, nativeFilter, nativeLimit, nativeLoading, nativeOffset, nativeProgress,
     nativeRecords, nativeWindow, noteConflicts, noteDrafts, noteSaving, notesLimit, notice, opened, originalError, pendingLeave,
-    readerTab, readerWindow, records, recordsRef, removing, setError, setFallbackNotes, setNoteConflicts, setNotesLimit, setPicked,
+    readerTab, readerWindow, records, recordsRef, removing, setError, setFallbackNotes, setNoteConflicts, setNotesLimit,
       setSidebarAck, setSidebarAttached, sidebarAck, sidebarAttachedRef, sidebarClient, sidebarHandler, sidebarSession, sidebarView,
     sortedNotes, sourceOpen, undoRecord, unsavedRef, } = state;
+  const lastSent = useRef<PdfSidebarState | null | undefined>(undefined);
   useEffect(() => {
     void chrome.tabs?.getCurrent?.()
       .then((tab) => { readerTab.current = tab?.id; readerWindow.current = tab?.windowId; })
@@ -52,19 +67,26 @@ export function useSidebarSync(state: Inputs, actions:
         sidebarAttachedRef.current = message.attached;
         setSidebarAttached(message.attached);
         if (message.attached) setFallbackNotes(false);
-      } else if (message.type === "command") sidebarHandler.current(message);
+      } else if (message.type === "command" || message.type === "focus-annotation") sidebarHandler.current(message);
       else if (message.type === "unavailable") {
+        lastSent.current = undefined;
         sidebarAttachedRef.current = false;
         setSidebarAttached(false);
       }
-    }, () => client.send({ type: "state", state: sidebarView.current }));
+    }, () => {
+      lastSent.current = sidebarView.current;
+      client.send({ type: "state", state: sidebarView.current });
+    });
     sidebarClient.current = client;
     return () => { sidebarClient.current = undefined; client.dispose(); };
   }, []);
+  const notesWindow = useMemo(() => sortedNotes.slice(0, notesLimit), [sortedNotes, notesLimit]);
+  const visibleIds = useMemo(() => new Set(notesWindow.map(record => record.id)), [notesWindow]);
+  const overflow = Object.keys(noteDrafts).some(id => !visibleIds.has(id));
   const sidebarState: PdfSidebarState | null = opened && key && !busy ? {
     sessionId: sidebarSession, pageUrl: key, fileName: opened.fileName,
     totalCount: records.length,
-    records: sortedNotes.filter((record, index) => index < notesLimit || noteDrafts[record.id]),
+    records: overflow ? sortedNotes.filter((record, index) => index < notesLimit || noteDrafts[record.id]) : notesWindow,
     drafts: noteDrafts, conflicts: noteConflicts,
     locked: locked || !!pendingLeave || sourceOpen,
     noteSaving, removing, undoRecord, error, notice,
@@ -73,10 +95,21 @@ export function useSidebarSync(state: Inputs, actions:
   } : null;
   sidebarView.current = sidebarState;
   useEffect(() => {
-    sidebarClient.current?.send({ type: "state", state: sidebarState, ack: sidebarAck });
+    const previous = lastSent.current;
+    const delta = sidebarAttachedRef.current && previous && sidebarState ? draftDelta(previous, sidebarState) : undefined;
+    lastSent.current = sidebarState;
+    sidebarClient.current?.send(delta ? { ...delta, ack: sidebarAck } : { type: "state", state: sidebarState, ack: sidebarAck });
   }, [opened, key, busy, records, notesLimit, noteDrafts, noteConflicts, locked, pendingLeave, sourceOpen, noteSaving, removing, undoRecord, error, notice, sidebarAck, sidebarSession,
     nativeFilter, nativeRecords, nativeLoading, nativeProgress, originalError, nativeOffset, nativeWindow]);
   sidebarHandler.current = (message) => {
+    if (message.type === "focus-annotation") {
+      const record = message.pageUrl === key && message.sessionId === sidebarSession && !locked && !pendingLeave && !sourceOpen
+        ? recordsRef.current.find(item => item.id === message.id) : undefined;
+      void (record ? actions.current.focusAnnotation(record) : Promise.resolve(false))
+        .catch(() => false)
+        .then(positioned => sidebarClient.current?.send({ type: "focus-result", token: message.token, positioned }));
+      return;
+    }
     if (message.type !== "command" || message.pageUrl !== key || message.sessionId !== sidebarSession) return;
     const { command, commandId } = message;
     const handle = async () => {
@@ -92,7 +125,7 @@ export function useSidebarSync(state: Inputs, actions:
           if (original) await actions.current.focusOriginalNote(original);
           break;
         }
-        case "focus": if (record) { actions.current.jump(record.target.pageNumber); setPicked(record); } break;
+        case "focus": if (record) await actions.current.focusAnnotation(record); break;
         case "draft":
           if (record || draftsRef.current[command.id]) {
             actions.current.updateDraft(command.id, command.draft, command.resolveConflict);

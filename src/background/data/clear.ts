@@ -1,12 +1,8 @@
+import type { LibraryClearResult } from "../../core/model";
 import { getDatabase } from "../database";
 
 /** Per-document preferences that name a PDF the user opened. */
 const DOCUMENT_PREFIXES = ["ui.pdfReadingPosition.", "ui.pdfPaperIdentity."];
-
-export interface LibraryClearResult {
-  annotations: number;
-  pages: number;
-}
 
 /**
  * Delete every annotation, page record and deletion record, plus per-PDF reading
@@ -24,8 +20,16 @@ export async function clearLibrary(): Promise<LibraryClearResult> {
     });
     return counts;
   });
+  try {
+    await clearReadingHistory();
+    return result;
+  } catch {
+    return { ...result, readingHistoryPending: true };
+  }
+}
+
+export async function clearReadingHistory(): Promise<void> {
   const stored = await chrome.storage.local.get(null);
   const documentKeys = Object.keys(stored).filter((key) => DOCUMENT_PREFIXES.some((prefix) => key.startsWith(prefix)));
   if (documentKeys.length) await chrome.storage.local.remove(documentKeys);
-  return result;
 }

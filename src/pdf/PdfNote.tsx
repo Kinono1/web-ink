@@ -1,5 +1,6 @@
 import "./notes.css";
 import { memo } from "react";
+import { rebaseDraft } from "../core/annotation-edit";
 import type { Settings } from "../core/model";
 import type { PdfAnnotation } from "../core/pdf-types";
 import type { PdfNoteDraft } from "../core/sidebar";
@@ -124,7 +125,7 @@ export const PdfNote = memo(function PdfNote({
               )}
               <button
                 onClick={() => {
-                  onDraft({ note, tags, color, base: record, editing: true }, true);
+                  onDraft(rebaseDraft({ note, tags, color, base, editing: true }, record), true);
                 }}
               >
                 {t("载入最新版本", "Load latest")}
