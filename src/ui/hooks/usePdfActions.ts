@@ -1,9 +1,11 @@
 import { useMemo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { RequestError, request, releaseChromeListener } from "../../core/client";
+import type { PdfFocusResult } from "../../core/sidebar";
 import type { Annotation, Language, PdfOpenResult, PdfTabContext } from "../../core/model";
 import {
   ieeeFailureMessage,
   readPdfPaperIdentity,
+  readPdfReadingPosition,
   rememberPdfPaperReopen,
   type IeeePdfDiagnostic,
 } from "../../pdf/public";
@@ -49,7 +51,7 @@ export function usePdfActions({
     };
   }, [mode, tab.id]);
   return useMemo(() => {
-    const showPdf = async (record?: Annotation) => {
+    const showPdf = async (record?: Annotation, resume = false) => {
       if (pdfOpenPending.current) return;
       pdfOpenPending.current = true;
       setOpeningPdf(true);
@@ -57,10 +59,31 @@ export function usePdfActions({
         const identity = record && isPdf(record)
           ? await readPdfPaperIdentity(record.target.documentHash, record.target.sourceUrl)
           : undefined;
-        const url = pdfReaderUrl(chrome.runtime.getURL("/pdf.html"), record, identity);
-        const tabId = await openPdfTab(url);
-        if (record && isPdf(record) && new URL(url).protocol === "https:")
-          await rememberPdfPaperReopen(record.target, identity?.doi, tabId);
+        const url = new URL(pdfReaderUrl(chrome.runtime.getURL("/pdf.html"), record, identity));
+        if (record && isPdf(record) && (resume || url.protocol === "chrome-extension:")) {
+          const live = await request<PdfFocusResult | null>({
+            type: "pdf.annotation.focus", id: record.id, hash: record.target.documentHash,
+            ...(resume ? { resume: true } : {}),
+          }).catch(() => null);
+          if (live && Number.isSafeInteger(live.tabId)) {
+            const tab = await chrome.tabs.update(live.tabId, { active: true });
+            if (tab?.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true });
+            if (!live.positioned) setError(language === "zh-CN"
+              ? "已打开阅读器。处理当前操作后再定位此标注。"
+              : "The reader is open. Finish the current action, then try locating the annotation again.");
+            return;
+          }
+        }
+        if (record && isPdf(record) && url.protocol === "chrome-extension:") {
+          if (resume) url.searchParams.delete("page");
+          else url.searchParams.set("annotation", record.id);
+        }
+        const tabId = await openPdfTab(url.href);
+        if (record && isPdf(record) && url.protocol === "https:") {
+          const saved = resume ? await readPdfReadingPosition(record.target.documentHash) : undefined;
+          await rememberPdfPaperReopen(saved ? { ...record.target, pageNumber: saved.pageNumber } : record.target,
+            identity?.doi, tabId);
+        }
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : String(cause));
       } finally {
@@ -122,8 +145,8 @@ export function usePdfActions({
     const openLibrary = () => {
       window.open(chrome.runtime.getURL("library.html"));
     };
-    const openPdf = (record?: Annotation) => {
-      void showPdf(record);
+    const openPdf = (record?: Annotation, resume?: boolean) => {
+      void showPdf(record, resume);
     };
     const showHeaderPdfAction =
       !pdfContext?.currentReader && (!pdfContext || pdfContext.candidates.length <= 1);

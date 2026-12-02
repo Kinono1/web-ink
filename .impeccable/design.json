@@ -16,6 +16,10 @@
         "theme": "light",
         "role": "focus-and-selection"
       },
+      "light-on-accent": {
+        "theme": "light",
+        "role": "foreground-on-accent"
+      },
       "light-primary": {
         "theme": "light",
         "role": "committed-action"
@@ -31,6 +35,10 @@
       "dark-accent": {
         "theme": "dark",
         "role": "focus-and-selection"
+      },
+      "dark-on-accent": {
+        "theme": "dark",
+        "role": "foreground-on-accent"
       },
       "dark-primary": {
         "theme": "dark",

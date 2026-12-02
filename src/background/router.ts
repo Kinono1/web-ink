@@ -1,3 +1,5 @@
+import { getAnnotation } from "./data/annotations";
+import type { PdfFocusResult } from "../core/sidebar";
 import { handleDataRequest } from "./data";
 import { PageContextError } from "./content-page";
 import { fail, observeBackgroundTask, ok, requestFailure } from "./request-result";
@@ -12,6 +14,7 @@ export interface RouterDeps {
   register: () => Promise<boolean>;
   resolveContentPage: (sender: Sender) => Promise<string>;
   handleFloatingAction: (raw: unknown, sender: Sender) => Promise<Result<unknown>>;
+  focusPdfAnnotation?: (id: string, hash: string, resume?: boolean) => Promise<PdfFocusResult | null>;
   handlePdfRequest: (raw: unknown, sender: Sender) => Promise<Result<unknown>>;
   broadcast: (message: object, pageUrl?: string) => Promise<void>;
   /** Transient display state only. The durable annotation database is owned by data.ts. */
@@ -85,6 +88,16 @@ const ROUTES: Record<string, { trustedOnly?: true; handle: Route }> = {
       return { ok: true, data: true };
     },
   },
+  "pdf.annotation.focus": {
+    trustedOnly: true,
+    handle: async ({ raw }, deps) => {
+      const { id, hash, resume } = raw as Extract<Request, { type: "pdf.annotation.focus" }>;
+      if (typeof id !== "string" || id.length > 128 || typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash) ||
+        (resume !== undefined && typeof resume !== "boolean"))
+        return fail("Invalid PDF annotation");
+      return ok(await deps.focusPdfAnnotation?.(id, hash, resume) ?? null);
+    },
+  },
   "page.state.get": {
     trustedOnly: true,
     handle: async ({ raw }, deps) => {
@@ -99,7 +112,13 @@ const ROUTES: Record<string, { trustedOnly?: true; handle: Route }> = {
     handle: async ({ raw }) => {
       const msg = raw as Extract<Request, { type: "page.action" }>;
       if (!Number.isInteger(msg.tabId) || !PAGE_ACTIONS.includes(msg.action)) return fail("Invalid page action");
-      await chrome.tabs.sendMessage(msg.tabId, { type: "page.action.execute", action: msg.action, id: msg.id });
+      const record = msg.id && (msg.action === "focus" || msg.action === "rebind")
+        ? await getAnnotation(msg.id) : undefined;
+      const delivered = await chrome.tabs.sendMessage(msg.tabId, {
+        type: "page.action.execute", action: msg.action, id: msg.id,
+        ...(record ? { pageUrl: record.pageUrl } : {}),
+      });
+      if (record && delivered !== true) throw new PageContextError();
       return { ok: true, data: true };
     },
   },

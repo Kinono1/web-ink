@@ -13,10 +13,10 @@ type Props = { state: ReaderSnapshot; actions: ReaderActions };
 // Bind row-specific arguments where React can preserve their identity. PdfNote
 // uses normal memo comparison, so a changed callback still reaches its editor.
 type InlineNoteProps = Omit<ComponentProps<typeof PdfNote>, "onJump" | "onSave" | "onDraft" | "onClearDraft"> &
-  Pick<Props["actions"], "jump" | "saveNote" | "updateDraft">;
+  Pick<Props["actions"], "focusAnnotation" | "saveNote" | "updateDraft">;
 
-function InlinePdfNote({ record, jump, saveNote, updateDraft, ...props }: InlineNoteProps) {
-  const onJump = useCallback(() => jump(record.target.pageNumber), [jump, record.target.pageNumber]);
+function InlinePdfNote({ record, focusAnnotation, saveNote, updateDraft, ...props }: InlineNoteProps) {
+  const onJump = useCallback(() => { void focusAnnotation(record).catch(() => undefined); }, [focusAnnotation, record]);
   const onSave = useCallback((draft: PdfNoteDraft) => saveNote(record.id, draft), [saveNote, record.id]);
   const onDraft = useCallback(
     (draft: PdfNoteDraft, resolveConflict?: boolean) => updateDraft(record.id, draft, resolveConflict),
@@ -34,7 +34,7 @@ export function PdfInlineNotesPanel({ state, actions }: Props) {
     savedIds, setNativeError, setNotesLimit, setNotesOpen, sortedNotes, unsaved, writeCount,
   } = state;
   const {
-    cancelNativeScan, filterAnnotations, focusOriginalNote, jump, nextOriginalPage,
+    cancelNativeScan, filterAnnotations, focusOriginalNote, focusAnnotation, nextOriginalPage,
     previousOriginalPage, remove, saveNote, scanOriginalNotes, updateDraft,
   } = actions;
   const { language, t } = usePdfUI();
@@ -52,7 +52,7 @@ export function PdfInlineNotesPanel({ state, actions }: Props) {
         <button onClick={() => void scanOriginalNotes()}>{t("继续读取原文件标注", "Continue reading original annotations")}</button>}
     </>}
     {nativeFilter !== "original" && [...deletedDrafts.map((draft) => draft.base), ...sortedNotes.slice(0, notesLimit)].map((record) => <InlinePdfNote key={record.id} record={record} language={language}
-      jump={jump} saveNote={saveNote} updateDraft={updateDraft} onRemove={remove}
+      focusAnnotation={focusAnnotation} saveNote={saveNote} updateDraft={updateDraft} onRemove={remove}
       removing={removing} saving={noteSaving === record.id} conflict={noteConflicts[record.id] === true}
       locked={leaving || guardSaving || writeCount > 0 || !!unsaved} draft={noteDrafts[record.id]}
       deleted={!savedIds.has(record.id)}

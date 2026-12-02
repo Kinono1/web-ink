@@ -13,6 +13,8 @@ export async function openPdfTab(url: string): Promise<number> {
   const existing = tabs.find((tab) => {
     if (!tab.url || tab.id < 0) return false;
     const candidate = new URL(tab.url);
+    const annotation = target.searchParams.get("annotation");
+    if (annotation && candidate.searchParams.get("annotation") !== annotation) return false;
     if (candidate.protocol !== target.protocol || candidate.host !== target.host || candidate.pathname !== target.pathname) return false;
     // An empty local picker has no document to preserve and cannot offer URL input.
     const emptyLocalPicker = candidate.searchParams.get("open") === "local" &&

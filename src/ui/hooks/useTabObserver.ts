@@ -7,6 +7,10 @@ import type { Mode, NoticeMessage, TabContext } from "../management/types";
 
 export const isPdfSurface = (context: PdfTabContext | undefined) =>
   Boolean(context && (context.currentReader || context.kind !== "unavailable"));
+const hasWebPage = (context: PdfTabContext | undefined) =>
+  !isPdfSurface(context) || (context?.kind === "embedded" && !context.currentReader);
+
+const noTab: TabContext = {};
 
 export function useTabObserver({
   mode, selectionToolbarEnabled, receiveSettings, language, setError, setNotice,
@@ -18,8 +22,8 @@ export function useTabObserver({
   setError: (message: string) => void;
   setNotice: (message: string | undefined) => void;
 }) {
-  const [tab, setTab] = useState<TabContext>({});
-  const [pdfContext, setPdfContext] = useState<PdfTabContext>();
+  const [observedTab, setTab] = useState<TabContext>(noTab);
+  const [observedPdfContext, setPdfContext] = useState<PdfTabContext>();
   const [hasPermission, setHasPermission] = useState(true);
   const [contextError, setContextError] = useState<string>();
   const [pageToggleError, setPageToggleError] = useState<string>();
@@ -34,9 +38,12 @@ export function useTabObserver({
   const activeTabId = useRef<number | undefined>(undefined);
   const activeDocument = useRef<{ id?: number; url?: string; version: number }>({ version: 0 });
   const t = COPY[language];
+  const currentTab = observedTab.id === activeDocument.current.id && observedTab.url === activeDocument.current.url;
+  const tab = currentTab ? observedTab : noTab;
+  const pdfContext = currentTab ? observedPdfContext : undefined;
   const observedUrl = pdfContext?.url ?? tab.url;
   const pageUrl =
-    !isPdfSurface(pdfContext) && observedUrl && isWebPage(observedUrl)
+    hasPermission && hasWebPage(pdfContext) && observedUrl && isWebPage(observedUrl)
       ? pageKey(observedUrl)
       : undefined;
   const observeDocument = useCallback((context: TabContext) => {
@@ -47,6 +54,9 @@ export function useTabObserver({
       pageToggleVersion.current = undefined;
       setPageToggling(false);
       setPageToggleError(undefined);
+      pageStateVersion.current++;
+      setStates({});
+      setPageEnabled(false);
       setDocumentVersion(activeDocument.current.version);
     }
   }, []);
@@ -119,10 +129,10 @@ export function useTabObserver({
               ...(context.url ? { expectedUrl: context.url } : {}),
             })
           : undefined;
-      const permission = await chrome.permissions.contains({
-        origins: ["http://*/*", "https://*/*"],
-      });
-      const nextSettings = await request<Settings>({ type: "settings.get" });
+      const [permission, nextSettings] = await Promise.all([
+        chrome.permissions.contains({ origins: ["http://*/*", "https://*/*"] }),
+        request<Settings>({ type: "settings.get" }),
+      ]);
       if (requestId !== contextRequest.current) return;
       const observedContext = {
         ...context,
@@ -134,7 +144,7 @@ export function useTabObserver({
       setHasPermission(permission);
       receiveSettings(nextSettings);
       const nextUrl =
-        !isPdfSurface(nextPdfContext) &&
+        permission && hasWebPage(nextPdfContext) &&
         observedContext.url &&
         isWebPage(observedContext.url)
           ? pageKey(observedContext.url)
@@ -180,6 +190,11 @@ export function useTabObserver({
   }, [mode, observeDocument, refreshContext]);
   useEffect(() => {
     const listener = (message: NoticeMessage) => {
+      if (message.type === "permissions.revoked") {
+        setHasPermission(false);
+        void refreshContext();
+        return;
+      }
       if (message.type === "pdf.reader.changed" && mode === "sidepanel") {
         void refreshContext();
         return;
@@ -228,7 +243,8 @@ export function useTabObserver({
       action: "focus" | "rebind",
       id?: string,
     ) => {
-      if (tab.id === undefined) {
+      const document = activeDocument.current;
+      if (!hasPermission || !pageUrl || tab.id === undefined || !tab.url || document.id !== tab.id || document.url !== tab.url) {
         setError(t.actionUnavailable);
         return;
       }

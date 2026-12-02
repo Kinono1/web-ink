@@ -70,13 +70,13 @@ function markdownField(value: string): string {
 }
 
 /** A readable index only: it deliberately references source images instead of exporting drawings. */
-export function toMarkdown(annotations: Annotation[]): string {
-  const lines = [
+export function toMarkdown(annotations: Annotation[], heading = true): string {
+  const lines = heading ? [
     "# Web Ink annotations",
     "",
     `Exported: ${new Date().toISOString()}`,
     "",
- ];
+  ] : [];
   for (const annotation of [...annotations].sort(
     (a, b) => a.pageUrl.localeCompare(b.pageUrl) || a.id.localeCompare(b.id),
   )) {

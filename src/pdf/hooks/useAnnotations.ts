@@ -175,7 +175,8 @@ export function useAnnotations(state: Inputs, actions: ReaderActionsRef<"tell">,
     setError("");
     return trackWrite(async () => { try {
       const stored = await request<PdfAnnotation>({ type: "annotations.put", annotation: {
-        ...draft.base, note: draft.note, tags: noteTags(draft.tags), color: draft.color, updatedAt: new Date().toISOString(),
+        ...draft.base, note: draft.note, color: draft.color, updatedAt: new Date().toISOString(),
+        tags: draft.tags === draft.base.tags.join(", ") ? draft.base.tags : noteTags(draft.tags),
       }, expectedRevision: draft.base.revision });
       if (active !== documentSessionRef.current) return;
       if (!recordsRef.current.some((record) => record.id === id)) throw Error(deletedMessage);

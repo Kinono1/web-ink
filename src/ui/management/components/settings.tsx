@@ -6,15 +6,15 @@ import { PencilSettings } from "../../PencilSettings";
 import { SelectionToolbarSwitch } from "./common";
 import { ColorPicker } from "./detail";
 
-export function SettingsView({ settings, t, language, saveSettings, exportJson, exportMarkdown,
-  readImport, preview, overwrite, setOverwrite, busyImport, importBackup, onPresets,
+export function SettingsView({ settings, t, language, saveSettings, exportJson, exportArchive, exportMarkdown, exporting = false,
+  readImport, preview, previewFileName, readingBackup = false, overwrite, setOverwrite, busyImport, importBackup, onPresets,
   presetsLoading = false, selectionToolbarEnabled, selectionToolbarSaving = false,
-  toggleSelectionToolbar, clearLibrary, clearState = "idle", setClearState }: {
+  toggleSelectionToolbar, clearLibrary, clearState = "idle", setClearState, retryReadingHistory }: {
   settings: Settings; t: (typeof COPY)[Language]; language: Language;
   saveSettings: (patch: Partial<Settings>) => void;
-  exportJson: () => void; exportMarkdown: () => void;
+  exportJson: () => void; exportArchive?: () => void; exportMarkdown: () => void; exporting?: boolean;
   readImport: (file: File | undefined) => void;
-  preview?: ImportPreview; overwrite: boolean; setOverwrite: (value: boolean) => void;
+  preview?: ImportPreview; previewFileName?: string; readingBackup?: boolean; overwrite: boolean; setOverwrite: (value: boolean) => void;
   busyImport: boolean; importBackup: () => void;
   onPresets?: () => void; presetsLoading?: boolean;
   selectionToolbarEnabled: boolean; selectionToolbarSaving?: boolean;
@@ -22,6 +22,7 @@ export function SettingsView({ settings, t, language, saveSettings, exportJson, 
   clearLibrary?: () => void;
   clearState?: "idle" | "confirming" | "busy";
   setClearState?: (state: "idle" | "confirming") => void;
+  retryReadingHistory?: () => void;
 }) {
   return (
     <section className="settings-view">
@@ -65,18 +66,28 @@ export function SettingsView({ settings, t, language, saveSettings, exportJson, 
         <h2>{t.backup}</h2>
         <p className="hint">{t.localDataNotice}</p>
         <div className="detail-actions">
-          <button className="quiet" onClick={exportJson}>{t.downloadJson}</button>
-          <button className="quiet" onClick={exportMarkdown}>{t.downloadMarkdown}</button>
+          <button className="quiet" disabled={exporting} onClick={exportJson}>{t.downloadJson}</button>
+          {exportArchive && <button className="quiet" disabled={exporting} onClick={exportArchive}>
+            {language === "zh-CN" ? "下载分卷备份" : "Download volume backup"}
+          </button>}
+          <button className="quiet" disabled={exporting} onClick={exportMarkdown}>{t.downloadMarkdown}</button>
         </div>
+        {exporting && <p role="status">{language === "zh-CN" ? "正在准备下载…" : "Preparing download…"}</p>}
         <label className="file-input">{t.chooseFile}
-          <input type="file" accept="application/json,.json"
-            onChange={(event) => void readImport(event.target.files?.[0])} />
+          <input type="file" accept="application/json,.json,.jsonl" disabled={busyImport}
+            onChange={(event) => {
+              const input = event.currentTarget;
+              void readImport(input.files?.[0]);
+              input.value = "";
+            }} />
         </label>
+        {readingBackup && <p role="status">{language === "zh-CN" ? "正在核对备份…" : "Checking backup…"}</p>}
         {preview ? (
           <div className="import-preview">
+            {previewFileName && <strong className="backup-file-name">{previewFileName}</strong>}
             <p>{t.importSummary(preview)}</p>
             <label className="switch-row">
-              <input type="checkbox" checked={overwrite}
+              <input type="checkbox" disabled={busyImport} checked={overwrite}
                 onChange={(event) => setOverwrite(event.target.checked)} />{" "}
               {t.overwrite}
             </label>
@@ -90,6 +101,9 @@ export function SettingsView({ settings, t, language, saveSettings, exportJson, 
         <section className="settings-group">
           <h2>{t.deleteAllTitle}</h2>
           <p className="hint">{t.deleteAllHint}</p>
+          {retryReadingHistory && <button className="quiet" disabled={clearState !== "idle"} onClick={retryReadingHistory}>
+            {language === "zh-CN" ? "重试清理 PDF 阅读记录" : "Retry PDF history cleanup"}
+          </button>}
           {clearState === "idle" ? (
             <div className="detail-actions">
               <button className="quiet danger" onClick={() => setClearState("confirming")}>{t.deleteAll}</button>

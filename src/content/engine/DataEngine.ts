@@ -390,8 +390,15 @@ export class DataEngine {
     };
   };
 
+  canSaveDraft(record: Annotation): boolean {
+    const draft = this.draft;
+    // Retargeting the same failed image rebind preserves the pending note and identity.
+    return !draft || draft === record || (draft.kind === "image" && record.kind === "image" &&
+      draft.id === record.id && draft.revision === record.revision);
+  }
+
   commit = async (record: Annotation) => {
-    if (this.saving) return;
+    if (this.saving || !this.canSaveDraft(record)) return;
     this.saving = true;
     this.draft = record;
     this.engine.toast(this.engine.label("正在保存…", "Saving…"));

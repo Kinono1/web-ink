@@ -13,7 +13,11 @@ export type PdfSearchMatch = {
 export type PdfSearchResult = { matches: PdfSearchMatch[]; total: number; scannedPages: number; failedPages: number; textPages: number; limited: boolean; };
 
 export type PdfSearchProgress = Omit<PdfSearchResult, "matches">;
-type SearchOptions = { signal: AbortSignal; onProgress?: (progress: PdfSearchProgress) => void; };
+type SearchOptions = {
+  signal: AbortSignal;
+  onProgress?: (progress: PdfSearchProgress) => void;
+  onMatches?: (matches: PdfSearchMatch[]) => void;
+};
 type SourcePosition = { itemIndex: number; start: number; end: number };
 type PageTextIndex = { text: string; itemIndexes: Int32Array; starts: Int32Array; ends: Int32Array; chars: number; };
 const segmenter = new Intl.Segmenter("und", { granularity: "grapheme" });
@@ -149,7 +153,7 @@ export class PdfTextSearchIndex {
   constructor(document: PDFDocumentProxy) {
     this.#document = document;
   }
-  async search(query: string, { signal, onProgress }: SearchOptions): Promise<PdfSearchResult> {
+  async search(query: string, { signal, onProgress, onMatches }: SearchOptions): Promise<PdfSearchResult> {
     this.#activeAbort?.abort();
     const controller = new AbortController();
     this.#activeAbort = controller;
@@ -161,6 +165,12 @@ export class PdfTextSearchIndex {
       matches: [], total: 0, scannedPages: 0, failedPages: 0, textPages: 0, limited: false,
     };
     const foldedQuery = foldQuery(query);
+    let published = 0;
+    const publish = () => {
+      if (!onMatches || published === result.matches.length) return;
+      onMatches(result.matches.slice(published));
+      published = result.matches.length;
+    };
     try {
       this.#assertActive(generation, controller.signal);
       if (!foldedQuery.trim()) return result;
@@ -187,9 +197,14 @@ export class PdfTextSearchIndex {
         result.scannedPages++;
         result.limited ||= result.total > result.matches.length;
         onProgress?.(this.#progress(result));
-        if (pageNumber % YIELD_EVERY_PAGES === 0) await yieldToBrowser();
+        if (!published && result.matches.length) publish();
+        if (pageNumber % YIELD_EVERY_PAGES === 0) {
+          publish();
+          await yieldToBrowser();
+        }
       }
       this.#assertActive(generation, controller.signal);
+      publish();
       return result;
     } finally {
       signal.removeEventListener("abort", abort);

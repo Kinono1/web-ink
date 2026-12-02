@@ -11,6 +11,7 @@ colors:
   light-fill: "#eef0f4"
   light-fill-hover: "#e4e4e7"
   light-accent: "#2563eb"
+  light-on-accent: "#ffffff"
   light-accent-fill: "#dbeafe"
   light-primary: "#27272a"
   light-primary-text: "#ffffff"
@@ -28,6 +29,7 @@ colors:
   dark-fill: "#252a34"
   dark-fill-hover: "#2b303b"
   dark-accent: "#60a5fa"
+  dark-on-accent: "#111318"
   dark-accent-fill: "#1e3a5f"
   dark-primary: "#f4f4f5"
   dark-primary-text: "#18181b"
@@ -85,15 +87,15 @@ headings; display supports empty and detail hierarchy. Use source-applied
 
 ## Layout
 
-Management uses a centered column. The approved 700px library threshold changes
-the list/detail split into list-or-detail and Back restores list position.
+Management uses a centered column. At 1000 px the library shows documents
+alongside annotations and their details. Narrower layouts can collapse the
+document list. Below 700 px, Back restores the annotation list's scroll position
+and focuses the record that opened the detail.
 
-The integrated PDF contract is one 52px reader
-row, a 320px notes rail at 900px and wider that overlays below it, and essential
-Back/page/Notes/More controls below 600px. Source definitions and actual local
-synthetic browser geometry are recorded in
-[docs/archive/VALIDATION-v0.3.2.md](archive/VALIDATION-v0.3.2.md); native-surface acceptance
-remains a separate gate.
+The PDF reader keeps a 52 px bar with page navigation, document outline,
+annotation access, and search. The outline can use the same rail as fallback
+notes. The active area tool and return position appear during those actions.
+Compact layouts give the page field and annotation access priority.
 
 ## Elevation & Depth
 

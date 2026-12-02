@@ -15,7 +15,7 @@ python3 <skill-root>/scripts/query_annotations.py search --file <absolute-path> 
 python3 <skill-root>/scripts/query_annotations.py show --file <absolute-path> --id <annotation-id>
 ```
 
-`inspect` reports the export timestamp, schema version, record and document counts, and the range of known annotation creation times. `search` matches page title, saved excerpt, note, tags, filename, source URL, and saved context; it filters by `createdAt` only. It returns 20 results by default and accepts 1–100. `show` returns one saved record and its citation metadata.
+`inspect` reports the export timestamp, schema version, record and document counts, and the range of known annotation creation times. `search` matches page title, saved excerpt, note, tags, filename, source URL, and saved context; it filters by `createdAt` only. It returns 20 results by default and accepts 1–100. Pass the result's top-level `id` to `show --id`, including any `web:` or `native:` prefix.
 
 `--kind native-pdf` is available only for a `web-ink-pdf-notes` snapshot and selects original-file records. It remains unsupported for ordinary Web Ink backups.
 

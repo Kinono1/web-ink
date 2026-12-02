@@ -16,11 +16,14 @@ export function useManagementSettings(setError: (message: string) => void) {
   const settingsQueue = useRef<Promise<void>>(Promise.resolve());
   const settingsVersion = useRef(0);
   const pendingSettings = useRef(0);
+  const confirmed = useRef(settings);
   const [selectionToolbarEnabled, setSelectionToolbarEnabled] = useState(false);
   const [selectionToolbarSaving, setSelectionToolbarSaving] = useState(false);
   const selectionToolbarVersion = useRef(0);
   settingsRef.current = settings;
   const receiveSettings = useCallback((next: Settings) => {
+    if (pendingSettings.current) return;
+    confirmed.current = next;
     settingsRef.current = next;
     setSettings(next);
   }, []);
@@ -51,13 +54,17 @@ export function useManagementSettings(setError: (message: string) => void) {
       } catch { /* The context may be gone. */ }
     };
   }, []);
-  useLayoutEffect(() => applyPageTheme(settings.theme), [settings.theme]);
+  useLayoutEffect(() => {
+    applyPageTheme(settings.theme);
+    document.documentElement.lang = settings.language;
+  }, [settings.theme, settings.language]);
   useEffect(() => {
     const listener = (message: NoticeMessage) => {
       if (message.type !== "settings.changed" || pendingSettings.current) return;
+      const version = settingsVersion.current;
       void request<Settings>({ type: "settings.get" })
         .then((next) => {
-          if (!pendingSettings.current) receiveSettings(next);
+          if (version === settingsVersion.current) receiveSettings(next);
         })
         .catch(() => undefined);
     };
@@ -67,7 +74,7 @@ export function useManagementSettings(setError: (message: string) => void) {
     };
   }, [receiveSettings]);
   return useMemo(() => {
-    const saveSettings = (patch: Partial<Settings>) => {
+    const saveSettings = (patch: Partial<Settings>, sitePause?: { origin: string; paused: boolean }) => {
       const next = { ...settingsRef.current, ...patch };
       const version = ++settingsVersion.current;
       settingsRef.current = next;
@@ -80,14 +87,22 @@ export function useManagementSettings(setError: (message: string) => void) {
             const saved = await request<Settings>({
               type: "settings.put",
               settings: next,
+              ...(sitePause ? { sitePause } : { fields: Object.keys(patch) as (keyof Settings)[] }),
             });
+            confirmed.current = saved;
             if (version === settingsVersion.current) {
               settingsRef.current = saved;
               setSettings(saved);
             }
           } catch (cause) {
-            if (version === settingsVersion.current)
+            if (version === settingsVersion.current) {
+              const current = await request<Settings>({ type: "settings.get" }).catch(() => confirmed.current);
+              if (version !== settingsVersion.current) return;
+              confirmed.current = current;
+              settingsRef.current = current;
+              setSettings(current);
               setError(cause instanceof Error ? cause.message : String(cause));
+            }
           } finally {
             pendingSettings.current--;
           }
@@ -109,11 +124,11 @@ export function useManagementSettings(setError: (message: string) => void) {
       }
     };
     const setOriginPaused = (origin: string | undefined, paused: boolean) => {
-      const origins = settingsRef.current.disabledOrigins;
-      const disabledOrigins = paused
-        ? (origin ? [...origins, origin] : origins)
-        : origins.filter((item) => item !== origin);
-      saveSettings({ disabledOrigins });
+      if (!origin) return;
+      const origins = new Set(settingsRef.current.disabledOrigins);
+      if (paused) origins.add(origin);
+      else origins.delete(origin);
+      saveSettings({ disabledOrigins: [...origins] }, { origin, paused });
     };
     return {
       settings,

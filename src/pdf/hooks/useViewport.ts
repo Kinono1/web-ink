@@ -1,12 +1,13 @@
 import {
   errorText, type PdfAnnotation, type SelectionPreview, type SelectionTarget,
 } from "../../core/pdf-types";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   PDF_MIN_ZOOM, PDF_MAX_ZOOM, capturePdfReadingPosition, restorePdfReadingPosition,
-  type PdfRotation,
+  type PdfRotation, type PdfReadingPosition,
 } from "../reading-position";
 import { type ReaderActions, type ReaderActionsRef } from "./contracts";
+import { fromPdfRect } from "../geometry";
 import { FALLBACK_SELECTION_STYLE } from "./reader-state";
 import type {
   DocumentSessionState,
@@ -62,13 +63,33 @@ export function useViewport(state: Inputs, actions: ReaderActionsRef<"tell">,) {
   const pagesPadding = useCallback(() => {
     return container.current ? parseFloat(getComputedStyle(container.current).paddingTop) || 0 : 0;
   }, [container]);
-  function currentPosition(top?: number) {
+  const [previousPosition, setPreviousPosition] = useState<{ session: number; value: PdfReadingPosition }>();
+  const currentPosition = useCallback((top?: number) => {
     const active = positionSession.current;
     const scroller = container.current;
     if (!active || !scroller || active.session !== documentSessionRef.current || !active.readReady || active.pending) return;
     const offset = top ?? Math.max(0, scroller.scrollTop - pagesPadding());
     if (!dimensions.current.has(layoutIndex.current.pageAt(offset))) return;
     return capturePdfReadingPosition(layoutIndex.current, offset, zoom, rotation);
+  }, [container, dimensions, documentSessionRef, layoutIndex, pagesPadding, positionSession, rotation, zoom]);
+  const rememberPosition = useCallback(() => {
+    const value = currentPosition();
+    if (value) setPreviousPosition({ session: documentSessionRef.current, value });
+  }, [currentPosition, documentSessionRef]);
+  function returnToPosition() {
+    const active = positionSession.current;
+    if (!opened || !active || previousPosition?.session !== documentSessionRef.current) return;
+    const value = previousPosition.value;
+    setPreviousPosition(undefined);
+    userIntent();
+    active.intent = intentEpoch.current;
+    active.pending = value;
+    setFitWidth(false);
+    setZoom(value.zoom);
+    setRotation(value.rotation);
+    setPageNumber(value.pageNumber);
+    setPageWindow({ start: Math.max(0, value.pageNumber - 2), end: Math.min(opened.document.numPages, value.pageNumber + 2) });
+    setPositionEpoch(epoch => epoch + 1);
   }
   function savePosition(top?: number) {
     const snapshot = currentPosition(top);
@@ -166,7 +187,13 @@ export function useViewport(state: Inputs, actions: ReaderActionsRef<"tell">,) {
     if (!pending || !scroller || pending.session !== documentSessionRef.current || pending.intent !== intentEpoch.current || !dimensions.current.has(pending.pageNumber)) return;
     nativeFocus.current = undefined;
     const start = layoutIndex.current.offsetBefore(pending.pageNumber) + pagesPadding();
-    scroller.scrollTo({ top: Math.max(start, start + pending.top - scroller.clientHeight / 4), behavior: "instant" });
+    const slot = pending.left === undefined ? undefined
+      : scroller.querySelector(`.pdf-slot[data-page="${pending.pageNumber}"]`);
+    const left = slot && pending.left !== undefined
+      ? slot.getBoundingClientRect().left - scroller.getBoundingClientRect().left + scroller.scrollLeft +
+        pending.left - scroller.clientWidth / 4 : undefined;
+    scroller.scrollTo({ top: Math.max(start, start + pending.top - scroller.clientHeight / 4),
+      ...(left === undefined ? {} : { left: Math.max(0, left) }), behavior: "instant" });
   }, [layoutEpoch, positionEpoch]);
   useLayoutEffect(() => {
     const active = positionSession.current;
@@ -268,6 +295,25 @@ export function useViewport(state: Inputs, actions: ReaderActionsRef<"tell">,) {
     opened, documentSession, documentSessionRef, userIntent, setPageNumber, setPageWindow,
     container, layoutIndex, pagesPadding,
   ]);
+  const focusAnnotation = useCallback(async (record: PdfAnnotation): Promise<boolean> => {
+    if (!opened || documentSession !== documentSessionRef.current || record.target.documentHash !== opened.hash ||
+      record.target.pageNumber > opened.document.numPages) return false;
+    const pageNumber = record.target.pageNumber;
+    rememberPosition();
+    jump(pageNumber);
+    const intent = intentEpoch.current;
+    setPicked(record);
+    const page = await opened.document.getPage(pageNumber);
+    if (documentSession !== documentSessionRef.current || intent !== intentEpoch.current) return false;
+    const viewport = page.getViewport({ scale: zoom, rotation: (page.rotate + rotation) % 360 });
+    const position = record.target.rects.map(rect => fromPdfRect(rect, viewport, page.view))
+      .sort((a, b) => a.y - b.y || a.x - b.x)[0];
+    if (!position) return false;
+    nativeFocus.current = { session: documentSession, pageNumber, top: position.y, left: position.x, intent };
+    setPositionEpoch(epoch => epoch + 1);
+    return true;
+  }, [opened, documentSession, documentSessionRef, intentEpoch, jump, rememberPosition, setPicked, zoom, rotation, nativeFocus, setPositionEpoch]);
+
   function applyView(nextZoom: number, nextRotation: PdfRotation = rotation) {
     if (nextZoom === zoom && nextRotation === rotation) return;
     const anchor = positionSession.current?.pending ?? currentPosition();
@@ -300,9 +346,10 @@ export function useViewport(state: Inputs, actions: ReaderActionsRef<"tell">,) {
     }
   }
   useEffect(() => { setZoomText(`${Math.round(zoom * 100)}%`); }, [zoom]);
+  const fitReference = useRef<{ document: typeof opened; rotation: PdfRotation; width: number } | undefined>(undefined);
   useEffect(() => {
     const scroller = container.current;
-    if (!fitWidth || !opened || !scroller) return;
+    if (!fitWidth || !opened || !scroller) { fitReference.current = undefined; return; }
     let dead = false, request = 0;
     const fit = async () => {
       const token = ++request;
@@ -312,7 +359,11 @@ export function useViewport(state: Inputs, actions: ReaderActionsRef<"tell">,) {
         const viewport = page.getViewport({ scale: 1, rotation: (page.rotate + rotation) % 360 });
         const style = getComputedStyle(scroller);
         const available = (scroller.clientWidth || scroller.getBoundingClientRect().width) - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
-        const value = Math.max(PDF_MIN_ZOOM, Math.min(PDF_MAX_ZOOM, available / viewport.width));
+        const reference = fitReference.current;
+        const width = reference?.document === opened && reference.rotation === rotation
+          ? Math.max(reference.width, viewport.width) : viewport.width;
+        fitReference.current = { document: opened, rotation, width };
+        const value = Math.max(PDF_MIN_ZOOM, Math.min(PDF_MAX_ZOOM, available / width));
         if (Number.isFinite(value) && Math.abs(value - zoom) > 0.0001) applyView(value);
       } catch (cause) { if (!dead) setError(errorText(cause)); }
     };
@@ -323,7 +374,8 @@ export function useViewport(state: Inputs, actions: ReaderActionsRef<"tell">,) {
   }, [opened, fitWidth, pageNumber, rotation, zoom]);
   return {
     userIntent, pagesPadding, currentPosition, savePosition, flushPosition, onPageDimensions,
-    jump, applyView, changeZoom, commitZoom,
+    jump, focusAnnotation, applyView, changeZoom, commitZoom, rememberPosition, returnToPosition,
+    canReturnToPosition: previousPosition?.session === documentSession,
   };
 }
 type PageBindingsInputs =

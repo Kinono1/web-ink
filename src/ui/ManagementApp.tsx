@@ -36,7 +36,7 @@ export function ManagementApp({ mode }: { mode: Mode }) {
   const { language, receiveSettings, selectionToolbarEnabled } = preferences;
   const observer = useTabObserver({ mode, selectionToolbarEnabled, receiveSettings, language, setError, setNotice });
   const { tab, pdfContext, pageUrl, activeDocument, documentVersion } = observer;
-  const annotations = useAnnotationSync({ mode, pageUrl, language, setError, setNotice });
+  const annotations = useAnnotationSync({ mode, pageUrl, documentVersion, language, setError, setNotice });
   const pdf = usePdfActions({ mode, tab, pdfContext, activeDocument, documentVersion, language, setError });
   const management = useMemo(() => ({ mode, preferences, annotations, setError, setNotice }),
     [mode, preferences, annotations]);
@@ -66,7 +66,7 @@ function ManagementLayout({ screen, setScreen, error, notice, pdf }: {
 }) {
   const { mode, preferences, annotations, setError, setNotice } = useManagementContext();
   const { settings, language, t } = preferences;
-  const { records, nextCursor, loadRecords, libraryDocument, showAllDocuments } = annotations;
+  const { records, nextCursor, loadRecords, previousVersion, showAllDocuments } = annotations;
   const { pdfContext, pageUrl, hasPermission, refreshContext, enablePermissions,
     contextError, setContextError, pageToggleError, setPageToggleError } = useTabContext();
   const { pdfActionError, setPdfActionError, ieeeDiagnostic, openingPdf,
@@ -158,6 +158,9 @@ function ManagementLayout({ screen, setScreen, error, notice, pdf }: {
               </button>
             </div>
           )}
+          {mode === "library" && !hasPermission && (
+            <button className="quiet web-access" onClick={() => void enablePermissions()}>{t.permission}</button>
+          )}
           {mode === "library" && screen === "library" ? (
             <button
               className="quiet icon-button"
@@ -181,7 +184,7 @@ function ManagementLayout({ screen, setScreen, error, notice, pdf }: {
           </button>
         </div>
       </header>
-      {mode === "library" && screen === "library" && libraryDocument && <div className="alert notice" role="status">
+      {mode === "library" && screen === "library" && previousVersion && <div className="alert notice" role="status">
         <span>{language === "zh-CN" ? "之前版本的标注" : "Annotations from the previous version"}</span>
         <button className="quiet" onClick={showAllDocuments}>{language === "zh-CN" ? "查看全部" : "View all"}</button>
       </div>}
@@ -212,7 +215,7 @@ function ManagementLayout({ screen, setScreen, error, notice, pdf }: {
           closeLabel={t.close}
         />
       ) : null}
-      {!hasPermission && !(mode === "sidepanel" && isPdfSurface(pdfContext)) ? (
+      {mode === "sidepanel" && !hasPermission && !isPdfSurface(pdfContext) ? (
         <Empty
           title={t.permission}
           text={t.permissionText}
@@ -230,8 +233,8 @@ function ManagementLayout({ screen, setScreen, error, notice, pdf }: {
         <MemoPageScreen visible={hasPermission || isPdfSurface(pdfContext)} pdf={pdf} />
       ) : (
         <>
-          <MemoLibraryScreen visible={hasPermission && screen === "library"} openPdf={openPdf} />
-          <MemoSettingsScreen visible={hasPermission && screen === "settings"} />
+          <MemoLibraryScreen visible={screen === "library"} openPdf={openPdf} />
+          <MemoSettingsScreen visible={screen === "settings"} />
         </>
       )}
     </main>

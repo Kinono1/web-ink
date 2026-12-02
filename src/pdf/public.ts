@@ -8,3 +8,4 @@ export {
 export { ieeeSourceUrl } from "./ieee";
 export { doiUrl, readPdfPaperIdentity, rememberPdfPaperReopen, type PdfPaperIdentity } from "./paper-identity";
 export { connectPdfSidebar } from "./sidebar-connection";
+export { readPdfReadingPosition } from "./reading-position";

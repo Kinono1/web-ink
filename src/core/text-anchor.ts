@@ -1,8 +1,7 @@
 import type { AnchorStatus, TextTarget } from "./model";
 import { buildReading, elementFor, normalOffset, rangeForOffsets, type Boundary, type Reading } from "./text-reading";
 import { textLinkScope, textLinkSelector, textLinkUrl } from "./text-link";
-
-const CONTEXT_LENGTH = 64;
+import { prefixContext, suffixContext } from "./text-context";
 
 type CachedReading = { reading: Reading; version: number };
 type RangeSnapshot = {
@@ -185,8 +184,8 @@ export class TextAnchorSession {
       ? undefined
       : stableContainer(range, root);
     return {
-      exact, prefix: reading.text.slice(Math.max(0, start - CONTEXT_LENGTH), start),
-      suffix: reading.text.slice(end, end + CONTEXT_LENGTH), start, end, rootSelector: selectorForRoot(root),
+      exact, prefix: prefixContext(reading.text, start), suffix: suffixContext(reading.text, end),
+      start, end, rootSelector: selectorForRoot(root),
       ...(container?.id ? { containerId: container.id } : {}),
     };
   }

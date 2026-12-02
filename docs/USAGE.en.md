@@ -89,11 +89,11 @@ Save or explicitly discard drafts first. Failed exports keep local records. “G
 
 ## Storage, backup, and updates
 
-Web/PDF annotations use extension-owned IndexedDB; settings use `chrome.storage.local`. The library filters by keyword, type, color, and tag, and distinguishes logical record size from browser storage estimates.
+Library and Settings open without web access. Webpage annotations require page access. Browse by document or filter by keyword, type, color, and tag, then choose **Export results** to download all matches as Markdown. Annotations use extension-owned IndexedDB. Settings use `chrome.storage.local`.
 
-- Backup schema v2 accepts schema v1 imports. Imports validate before writing, merge by ID, and keep local conflicts unless overwrite is explicitly chosen.
-- JSON contains webpage and PDF metadata, never PDF bytes.
-- Backup/input capacity is enforced by the UI and validation layer. Treat release-specific UI warnings as authoritative; logical bytes are not physical disk usage.
+- **Download JSON** produces a schema v2 file up to 20 MiB or 50,000 records. For larger libraries, choose **Download volume backup** for a JSONL archive of v2 volumes. The file picker accepts JSON v1 and v2, plus complete JSONL archives.
+- Check the file name, preview counts and overwrite option before importing. Imports use local settings. Archive restore checks the snapshot, volume order, record totals and duplicate IDs before one transaction. If records change after preview, review a fresh preview.
+- Backups include webpage and PDF annotation metadata. Source PDF files and reading positions stay in their original files or local preferences. Settings shows logical record size and browser storage estimates.
 - Keep one stable unpacked install folder and use **Reload** at `chrome://extensions` for upgrades. The stable public extension ID allows Reload to retain extension-local data; uninstalling deletes it.
 - Export JSON before updating, clearing browser data, or changing profiles.
 

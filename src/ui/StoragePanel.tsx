@@ -146,8 +146,8 @@ export function StoragePanel({ language }: { language: Language }) {
           {tooLarge ? (
             <p className="storage-warning" role="status">
               {zh
-                ? "已超过当前单份备份上限（20 MiB / 50,000 条），完整备份可能无法导出。请保留浏览器数据；分卷备份尚未提供。"
-                : "Above the current single-backup limit (20 MiB / 50,000 records). Full export may fail. Keep your browser data; split backups are not available yet."}
+                ? "已超过单份 JSON 上限（20 MiB / 50,000 条）。请选择下载分卷备份。"
+                : "Above the single JSON limit (20 MiB / 50,000 records). Use Download volume backup."}
             </p>
           ) : nearBackupLimit ? (
             <p className="storage-warning" role="status">

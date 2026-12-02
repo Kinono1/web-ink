@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Language } from "../core/model";
 import { PdfNote } from "../pdf/PdfNote";
-import type { PdfNoteDraft } from "../core/sidebar";
+import { applyPdfSidebarDrafts, type PdfNoteDraft } from "../core/sidebar";
 import { connectPdfSidebar } from "../pdf/public";
 import type { PdfSidebarCommand, PdfSidebarState } from "../core/sidebar";
 import { NativePdfNote, PdfAnnotationFilters } from "../pdf/components/PdfAnnotationParts";
@@ -10,6 +10,7 @@ import { textFor } from "../pdf/components/labels";
 /** The reader owns drafts and writes; this is its view inside Chrome's one sidebar. */
 export function PdfSidebar({ tabId, language }: { tabId?: number; language: Language }) {
   const [view, setView] = useState<PdfSidebarState | null>(null);
+  const currentView = useRef<PdfSidebarState | null>(null);
   const [pending, setPending] = useState<Record<string, { commandId: string; draft?: PdfNoteDraft; resolveConflict?: boolean }>>({});
   const pendingRef = useRef(pending);
   const replayDrafts = useRef(false);
@@ -17,7 +18,14 @@ export function PdfSidebar({ tabId, language }: { tabId?: number; language: Lang
   const connection = useRef<ReturnType<typeof connectPdfSidebar> | undefined>(undefined);
   const scope = useRef<string | undefined>(undefined);
   const t = textFor(language);
+  const windowRecords = view?.records;
+  const { ids, records } = useMemo(() => ({
+    ids: new Set(windowRecords?.map((record) => record.id)),
+    records: windowRecords?.slice().sort((a, b) =>
+      a.target.pageNumber - b.target.pageNumber || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)) ?? [],
+  }), [windowRecords]);
   useEffect(() => {
+    currentView.current = null;
     setView(null);
     setPending({});
     pendingRef.current = {};
@@ -27,22 +35,30 @@ export function PdfSidebar({ tabId, language }: { tabId?: number; language: Lang
       if (message.type === "unavailable") {
         // Only drafts may be replayed; repeating save/delete could write twice.
         replayDrafts.current = true;
+        currentView.current = null;
         setView(null);
         setOperation(undefined);
       } else if (message.type === "state" && message.state === null) {
+        currentView.current = null;
         setView(null);
         setPending({});
         pendingRef.current = {};
         scope.current = undefined;
         setOperation(undefined);
-      } else if (message.type === "state" && message.state) {
-        if (scope.current !== message.state.sessionId) {
-          scope.current = message.state.sessionId;
+      } else if (message.type === "state" || message.type === "drafts") {
+        const previous = currentView.current;
+        const nextView = message.type === "state" ? message.state
+          : previous && previous.sessionId === message.sessionId && previous.pageUrl === message.pageUrl
+            ? applyPdfSidebarDrafts(previous, message.changes) : null;
+        if (!nextView) return;
+        currentView.current = nextView;
+        if (scope.current !== nextView.sessionId) {
+          scope.current = nextView.sessionId;
           setPending({});
           pendingRef.current = {};
           setOperation(undefined);
         }
-        setView(message.state);
+        setView(nextView);
         const next = Object.fromEntries(Object.entries(pendingRef.current).filter(([, value]) => value.commandId !== message.ack));
         pendingRef.current = next;
         setPending(next);
@@ -50,9 +66,9 @@ export function PdfSidebar({ tabId, language }: { tabId?: number; language: Lang
         if (replayDrafts.current) {
           replayDrafts.current = false;
           for (const [id, value] of Object.entries(next)) client.send({
-            type: "command", commandId: value.commandId, pageUrl: message.state.pageUrl, sessionId: message.state.sessionId,
+            type: "command", commandId: value.commandId, pageUrl: nextView.pageUrl, sessionId: nextView.sessionId,
             command: { type: "draft", id, draft: value.draft,
-              resolveConflict: value.resolveConflict && value.draft?.base.revision === message.state.records.find((record) => record.id === id)?.revision },
+              resolveConflict: value.resolveConflict && value.draft?.base.revision === nextView.records.find((record) => record.id === id)?.revision },
           });
         }
       }
@@ -72,14 +88,12 @@ export function PdfSidebar({ tabId, language }: { tabId?: number; language: Lang
     connection.current?.send({ type: "command", commandId, pageUrl: view.pageUrl, sessionId: view.sessionId, command });
   };
   if (!view) return <p className="loading" role="status">{t("正在连接 PDF…", "Connecting to PDF…")}</p>;
-  const ids = new Set(view.records.map((record) => record.id));
   const drafts = { ...view.drafts };
   for (const [id, value] of Object.entries(pending)) {
     if (value.draft) drafts[id] = value.draft;
     else delete drafts[id];
   }
   const orphaned = Object.values(drafts).filter((draft) => !ids.has(draft.base.id));
-  const records = view.records.slice().sort((a, b) => a.target.pageNumber - b.target.pageNumber || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   const filter = view.nativeFilter ?? "web-ink";
   const originals = view.nativeRecords ?? [];
   const originalCount = view.nativeTotalCount ?? originals.length;

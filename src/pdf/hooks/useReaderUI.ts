@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect } from "react";
 import { request, releaseChromeListener } from "../../core/client";
 import { type Settings } from "../../core/model";
 import { THEME_TOKENS } from "../../core/theme";
+import { currentTextSelection } from "../selection";
 import { dirtyDraft, type ReaderActionsRef } from "./contracts";
 import type {
   DocumentSessionState,
@@ -161,19 +162,11 @@ export function useReaderUI(state: Inputs, actions: ReaderActionsRef<"mark">,) {
     container.current?.focus({ preventScroll: true });
   }, [cancelFocusAttempt, focusScroll, container]);
   const choosePreset = useCallback((preset: AnnotationPreset) => {
-    const current = getSelection();
-    if (documentSession !== documentSessionRef.current || !selection || locked || presetsOpen || !current?.rangeCount || current.isCollapsed) return false;
-    const range = current.getRangeAt(0);
-    const layer = container.current?.querySelector(`[data-page="${selection.target.pageNumber}"] .textLayer`);
-    if (!layer || !layer.contains(range.startContainer) || !layer.contains(range.endContainer) || current.toString().trim() !== selection.target.exact) return false;
-    const before = range.cloneRange(), after = range.cloneRange();
-    before.selectNodeContents(layer); before.setEnd(range.startContainer, range.startOffset);
-    after.selectNodeContents(layer); after.setStart(range.endContainer, range.endOffset);
-    if (before.toString().slice(-64) !== selection.target.prefix || after.toString().slice(0, 64) !== selection.target.suffix) return false;
+    if (documentSession !== documentSessionRef.current || !selection || locked || presetsOpen || !currentTextSelection(selection)) return false;
     setColor(preset.color);
     actions.current.mark(selection.target, "pdf-text", preset.color, false, [preset.label]);
     return true;
-  }, [documentSession, documentSessionRef, selection, locked, presetsOpen, container, setColor, actions]);
+  }, [documentSession, documentSessionRef, selection, locked, presetsOpen, setColor, actions]);
   const dialogKeys = useCallback((event: React.KeyboardEvent<HTMLElement>) => {
     if (event.key !== "Tab") return;
     const controls = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]')];

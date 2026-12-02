@@ -234,13 +234,13 @@ export class AnnotationController {
       this.toast(this.label("正在保存，请稍后再重新定位。", "Saving. Wait before rebinding."), true);
       return;
     }
-    if (record.kind === "text" && this.data.unsaved) {
-      const draft = this.data.unsaved;
+    const draft = this.data.unsaved;
+    if (draft && !this.data.canSaveDraft(record)) {
       this.toast(this.label("请先处理未保存的修改。", "Resolve the unsaved change before rebinding."),
         true, () => { void this.data.commit(draft); });
       return;
     }
-    this.ui.rebinding = record;
+    this.ui.rebinding = draft ?? record;
     if (record.kind === "image") this.ui.startImageRebind();
     else {
       this.ui.exitImageRebind();

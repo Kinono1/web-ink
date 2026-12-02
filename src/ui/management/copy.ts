@@ -90,7 +90,7 @@ export const COPY = {
     downloadJson: "下载 JSON",
     downloadMarkdown: "下载 Markdown",
     import: "导入备份",
-    chooseFile: "选择 JSON 文件",
+    chooseFile: "选择备份文件（JSON 或 JSONL）",
     overwrite: "覆盖同 ID 的冲突记录",
     importSettings: "导入文件中的设置不会覆盖本地设置。",
     importSummary: (p: ImportPreview) =>
@@ -208,7 +208,7 @@ export const COPY = {
     downloadJson: "Download JSON",
     downloadMarkdown: "Download Markdown",
     import: "Import backup",
-    chooseFile: "Choose JSON file",
+    chooseFile: "Choose backup file (JSON or JSONL)",
     overwrite: "Overwrite conflicting IDs",
     importSettings: "Settings in an import never replace local settings.",
     importSummary: (p: ImportPreview) =>

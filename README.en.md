@@ -16,7 +16,7 @@ Webpages require Chrome 120+, and the PDF reader requires Chrome 125+. This is a
 
 ## Update without losing notes
 
-1. Export a JSON backup from **Library → Settings & data**.
+1. Export a JSON backup from **Library → Settings & data**. For libraries above the single-file limit, choose **Download volume backup**.
 2. Copy the **contents** of the extracted `web-ink` folder into the original install folder, replacing matching files and merging subfolders. Do not nest another `web-ink` folder inside it. If the old install folder has a version in its name, keep that original name and path.
 3. Click **Reload** on Web Ink's extension card and reopen the side panel. If the browser refuses reinjection into a page, follow the prompt to refresh that page and retry.
 
@@ -29,9 +29,9 @@ Webpages require Chrome 120+, and the PDF reader requires Chrome 125+. This is a
 - **Show annotation tools automatically** defaults to off. Enable it in the side panel or **Settings & data** to select text on current and new authorized webpages. Manually disabled pages and paused sites stay off. With reminders off, use the pen or side panel to annotate; saved records remain available.
 - Use editable color/tag presets for selected text. PDF **More → Focus reading** hides the reader bar while keeping pages, annotations and exit available.
 - **Image drawing (coming soon):** The side-panel entry remains visible but is disabled. Existing image annotations and notes are preserved.
-- For a PDF in the current tab, click the floating pen and choose **Open current PDF**. If the pen is unavailable, open Web Ink from Chrome's toolbar and choose **Start annotating in this tab** in the existing side panel. With the IEEE PDF already open, choose **Open using IEEE sign-in** from the floating-pen menu or side panel; grant Chrome's IEEE site access if requested. On a page containing only paper information or a download link, first open the PDF on IEEE. The Web Ink reader opens in the same tab and keeps **Return to original reader**. Saved PDF marks and notes appear in the existing Web Ink side panel; the reader has no separate Notes button. If a source cannot be read, download it and choose the file locally.
+- For a PDF in the current tab, click the floating pen and choose **Open current PDF**. If the pen is unavailable, open the Web Ink side panel from Chrome's toolbar. The PDF opens in the same tab and keeps **Return to original reader**. Use **Document annotations** in the reader bar to open the Web Ink side panel. [PDF sources and IEEE sign-in](docs/USAGE.en.md#pdf)
 - Read original PDF notes in the sidebar and export a separate annotated PDF from **More**. The source is not overwritten. A current-file JSON notes snapshot is also available for the read-only skill.
-- Search the library and export JSON or Markdown. In the side panel, **More actions → Export page annotations** creates a Markdown file with the source, timestamps, excerpts and notes for an AI assistant. If a webpage changes, preview matching locations or rebind manually; unresolved notes remain saved.
+- Open the local library or Settings without granting web access. Browse documents or search for an excerpt, then open a PDF annotation to return to its marked location. Export filtered results from the library or the current page from the side panel. [Library and backup guide](docs/USAGE.en.md#storage-backup-and-updates)
 - When a PDF version changes, search for text or select an area and confirm before copying an old annotation and note to the new file. Previous records remain unchanged.
 
 Data belongs to the current browser profile; there is no cross-device sync. Choose the same local PDF again to restore its notes and reading position. Original PDF bytes are not saved in the library. Reading and floating-button positions are local preferences outside annotation backups. Return sessions may expire after browser restart or extension Reload; the reader then offers the PDF source or file selection. Back up before clearing browser data or changing devices.

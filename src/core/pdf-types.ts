@@ -33,6 +33,7 @@ export type SelectionTarget = {
 /** Transient viewport placement stays outside the durable PDF target. */
 export type SelectionPreview = {
   target: SelectionTarget;
+  range?: Pick<Range, "startContainer" | "startOffset" | "endContainer" | "endOffset">;
   anchor: { left: number; top: number; right: number; bottom: number };
 };
 /** Structural contract for lazily loaded native (original PDF) annotations. */

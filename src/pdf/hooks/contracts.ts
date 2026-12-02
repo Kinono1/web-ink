@@ -11,6 +11,8 @@ export interface ReaderActions {
   claimIeeeGrant(): Promise<PdfHandoff>; loadPdf(file?: File, automatic?: boolean, chosenSource?: string, siteSession?: boolean): Promise<void>; userIntent(): void; pagesPadding(): number;
   currentPosition(): PdfReadingPosition | undefined; savePosition(): void; flushPosition():
     Promise<void>; onPageDimensions(page: number, generation: number, width: number, height: number): void; jump(n: number): void;
+  focusAnnotation(record: PdfAnnotation): Promise<boolean>;
+  rememberPosition(): void; returnToPosition(): void;
   applyView(nextZoom: number, nextRotation?: PdfRotation): void; changeZoom(delta: number): void; commitZoom(raw:
     string): void; updateRecords(next: PdfAnnotation[] | ((current: PdfAnnotation[]) => PdfAnnotation[])): void;
   updateDraft(id: string, draft?: PdfNoteDraft, resolveConflict?: boolean): void; trackWrite<T>(operation: () => Promise<T>): Promise<T>; refresh(): Promise<void>;
@@ -37,7 +39,7 @@ export const noteTags = (value: string) => [
 export const dirtyDraft = (draft: PdfNoteDraft) =>
   draft.note !== draft.base.note ||
   draft.color !== draft.base.color ||
-  noteTags(draft.tags).join("\0") !== draft.base.tags.join("\0");
+  (draft.tags !== draft.base.tags.join(", ") && noteTags(draft.tags).join("\0") !== draft.base.tags.join("\0"));
 export type LeaveAction =
   | { kind: "return" | "source" | "paper" | "library" | "previous" | "choose" | "export" | "ai" }
   | { kind: "open"; file?: File; source: string };
